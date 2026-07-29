@@ -1,15 +1,12 @@
 # Triage Result Contract
 
-Use this contract for `$triage-finding` first-pass output. The skill performs static, inline triage of supplied findings. It does not use a queue or deep triage mode.
+Use this contract for `$triage-finding` first-pass output. Keep the temporary schema identifier `triage-finding/v0` unchanged.
 
-## Schema Fit
+## Canonical Input Compatibility
 
-`../../../schemas/findings.schema.json` is not the normalization shape for triage inputs.
+`../../../schemas/findings.schema.json` defines canonical `codex-bugs.findings` artifacts. A valid supplied artifact is an input source, not the output shape for triage.
 
-That schema is for completed Codex Security scan artifacts. It requires scan metadata, generated finding ids, occurrence ids, fingerprints, severity,
-remediation, provenance, and locations. Triage inputs often arrive as incomplete claims from SARIF snippets, CVEs, advisories, scanner tickets, bug bounty reports, or pasted text. The normalization step should preserve those claims without inventing completed-scan fields.
-
-If the user supplies a valid `codex-security.findings` artifact, use it as an input source and map its fields into this triage contract. Preserve `findingId`, `occurrenceId`, and `ruleId` as source identifiers; do not require new triage inputs to conform to the completed-scan schema.
+Preserve supplied canonical identifiers and records exactly. Never generate or repair `scanId`, `findingId`, `occurrenceId`, `ruleId`, identity, fingerprints, provenance, or reproduction. The local `triage_item_id` below is not a canonical identifier.
 
 ## Top-Level JSON
 
@@ -31,78 +28,141 @@ Each entry in `findings` must use this shape:
 ```json
 {
   "triage_item_id": "triage-001",
-  "input_id": "scanner-or-user-id",
-  "source_type": "sarif",
-  "title": "finding title",
+  "input_index": 0,
+  "input_id": null,
+  "source_type": "issue_text",
+  "title": "supplied or minimally normalized title",
+  "canonical_source": null,
   "normalized_input": {
-    "vulnerable_component": "package, file, API, route, function, service, or unknown",
-    "claimed_source": "attacker-controlled input or unknown",
-    "claimed_sink": "sink or broken control or unknown",
-    "claimed_control": "missing or bypassed guard, sanitizer, auth check, or unknown",
-    "affected_version_or_path": "affected version, path, config, or unknown",
-    "preconditions": ["required condition"],
-    "impact": "claimed impact or unknown",
-    "references": ["source-provided reference"]
+    "claim": "reported incorrect behavior",
+    "component": "package, file, API, route, function, service, or unknown",
+    "affected_version_or_path": "supplied version, revision, path, configuration, or unknown",
+    "preconditions": [],
+    "references": []
   },
-  "verdict": "confirmed",
-  "confidence": "high",
-  "affected_locations": [
-    {
-      "label": "entrypoint",
-      "path": "relative/path",
-      "lines": "12-18",
-      "detail": "why this location matters"
+  "assessment": {
+    "intended_behavior": {
+      "status": "established",
+      "summary": "what should happen",
+      "basis": ["contract, test, specification, invariant, documentation, caller, or inference"]
+    },
+    "trigger": {
+      "status": "claimed",
+      "summary": "input, state, event sequence, operation, or unknown",
+      "preconditions": []
+    },
+    "fault": {
+      "status": "claimed",
+      "summary": "exact incorrect implementation or unknown",
+      "locations": []
+    },
+    "consequence": {
+      "status": "claimed",
+      "summary": "observable product effect or unknown"
+    },
+    "supported_use_reachability": {
+      "status": "unclear",
+      "surface": "application, exported API, CLI, parser, protocol, plugin, internal-only, non-product, or unknown",
+      "path": [],
+      "basis": []
     }
-  ],
-  "reachable_path": ["step 1", "step 2"],
-  "boundary_assessment": {
-    "product_surface": "hosted service, CLI, library API, local developer UI, MCP/tooling, example/demo, test/fixture, docs, generated, vendored, or unknown",
-    "source_trust": "untrusted, trusted_operator, trusted_developer_config, local_only, or unknown",
-    "boundary_crossed": true,
-    "policy_basis": "SECURITY.md, package/deploy evidence, product docs, code comments, or unknown"
   },
-  "exploitability_stack_rank": {
-    "rank_queue": "confirmed",
-    "rank": 1,
-    "rationale": "why this finding is more or less exploitable than other findings with the same verdict",
-    "drivers": ["attacker reachability", "privilege required", "preconditions", "source-to-sink control", "guard strength"]
+  "evidence": [],
+  "counterevidence": [],
+  "proof_gaps": [],
+  "validation_cost": {
+    "level": "low",
+    "minimal_deciding_step": "smallest test or observation that resolves a material gap",
+    "setup": "required environment or none",
+    "estimated_runtime": "bounded estimate or unknown",
+    "side_effects": "meaningful side effects or none",
+    "rationale": "why this cost classification applies"
   },
-  "evidence": ["static evidence observed"],
-  "counterevidence": ["static evidence that weakens or defeats the claim"],
-  "proof_gaps": ["missing evidence or reason for human review"],
-  "recommended_next_step": "fix-finding",
-  "fix_finding_handoff": "prompt-ready summary for confirmed findings"
+  "confidence": {
+    "level": "medium",
+    "rationale": "evidence quality, completeness, and attribution"
+  },
+  "provisional_priority": null,
+  "queue": {
+    "action": "validate",
+    "rationale": "why this is the next action",
+    "duplicate_of": null,
+    "reopen_or_review_condition": null
+  }
 }
 ```
 
-Required source type values:
+## Allowed Values
 
+`source_type`:
+
+- `codex_bugs_finding`
+- `issue_text`
 - `sarif`
-- `cve`
-- `advisory`
-- `scanner_ticket`
-- `bug_bounty`
-- `codex_security_finding`
-- `freeform`
+- `github_issue`
 - `unknown`
 
-Allowed verdicts:
+Core assessment status for `intended_behavior`, `trigger`, `fault`, and `consequence`:
 
-- `confirmed`
-- `not_actionable`
-- `needs_review`
+- `established`
+- `claimed`
+- `conflicting`
+- `unknown`
 
-Allowed confidence values:
+`supported_use_reachability.status`:
+
+- `reachable`
+- `unreachable`
+- `not_applicable`
+- `unclear`
+
+`validation_cost.level`:
+
+- `low`
+- `moderate`
+- `high`
+- `unknown`
+
+`confidence.level`:
 
 - `high`
 - `medium`
 - `low`
 
-`boundary_assessment` records whether the source crosses a supported product security boundary, not just whether dataflow reaches a sink. Use `unknown`
-strings and `null` for `boundary_crossed` when the surface or policy is unclear;
-prefer `needs_review` for unclear boundary cases.
+`queue.action`:
 
-`exploitability_stack_rank` records priority within the result set. Use separate queues for `confirmed` and `needs_review`. Assign unique positive integer ranks contiguously from `1` inside each queue. Rank `1` is the most exploitable finding in its queue; use `rank_queue` rather than the number alone to identify the queue. For `not_actionable`, set `rank_queue` and `rank` to `null`, use an empty `drivers`
-array, and set `rationale` to a short explanation such as `not actionable`.
+- `validate`
+- `patch`
+- `duplicate`
+- `reject/not-a-bug`
+- `defer`
+- `track`
 
-Use empty arrays for unavailable optional evidence lists. Use `null` for `fix_finding_handoff` unless the verdict is `confirmed`.
+## Provisional Priority
+
+Set `provisional_priority` to `null` unless evidence supports every dimension. When all dimensions are supported, use:
+
+```json
+{
+  "level": "p2",
+  "impact": "moderate",
+  "frequency": "occasional",
+  "scope": "bounded",
+  "recoverability": "user_action",
+  "rationale": "priority derived from demonstrated product effects",
+  "change_conditions": "evidence that would raise or lower the priority"
+}
+```
+
+Use the value sets from `../../../schemas/findings.schema.json`. Do not use `unknown` as a substitute for unsupported evidence. If impact, frequency, scope, or recoverability is unsupported, leave the whole object `null` and name the missing dimension in `proof_gaps`.
+
+## Field Rules
+
+- Preserve one result per input in input order. `input_index` is zero-based.
+- Use `null` for an absent supplied identifier. Do not construct an `input_id` from a title or path.
+- Set `canonical_source` to `null` for noncanonical inputs. For a valid supplied canonical artifact, set it to an object containing the source `documentType`, `schemaVersion`, `scanId`, and complete finding row with original field names and values unchanged.
+- A source reproduction record remains source data. Its presence does not mean this triage run reproduced anything.
+- Use empty arrays for unavailable evidence lists. Use explicit `unknown` summaries only where the shape requires a summary.
+- Set `queue.duplicate_of` only for `duplicate`, using a real supplied identifier or URL. Never invent one.
+- Use `queue.reopen_or_review_condition` for `defer` or `track`; otherwise set it to `null`.
+- Evidence entries should identify exact paths, lines, tests, contracts, revisions, commands reported by the source, or source URLs. Clearly label source-reported commands and results as unverified when they were not run during triage.

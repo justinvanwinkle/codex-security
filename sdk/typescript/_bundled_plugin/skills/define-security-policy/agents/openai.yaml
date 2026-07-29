@@ -1,4 +1,4 @@
 interface:
-  display_name: "Define Security Policy"
-  short_description: "Define scoped SECURITY.md scan guidance"
-  default_prompt: "Define or update this repository's SECURITY.md and show the proposed diff."
+  display_name: "Define Behavior Policy"
+  short_description: "Define scoped repository behavior policy"
+  default_prompt: "Use $define-security-policy to draft or update an evidenced behavior policy, then show the proposed path and content for approval before writing."

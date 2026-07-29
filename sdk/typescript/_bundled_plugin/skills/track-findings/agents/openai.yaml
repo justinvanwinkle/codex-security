@@ -1,6 +1,6 @@
 interface:
   display_name: "Track Findings"
-  short_description: "Track findings in Linear, Jira, GitHub issues, or draft advisories"
-  default_prompt: "Track validated Codex Security findings. Show a reviewable dry run before writing."
+  short_description: "Track canonical bugs as Jira or GitHub issues"
+  default_prompt: "Track explicitly selected, validated canonical bugs as Jira or GitHub issues. Preserve the bug ID, fingerprint, priority, confidence, expected and actual behavior, trigger and preconditions, consequence, reproduction, root cause, remediation, regression tests, and locations. Show the exact issue payload and get approval before writing; never publish automatically."
 policy:
   allow_implicit_invocation: true

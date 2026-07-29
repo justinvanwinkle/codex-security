@@ -178,8 +178,8 @@ describe("CLI", () => {
     );
     expect(manifest.text()).toContain("codex-security bulk-scan [input]");
     expect(manifest.text()).toContain("codex-security export <scanDir>");
-    expect(manifest.text()).toContain("codex-security validate <findings...>");
-    expect(manifest.text()).toContain("codex-security patch <issues...>");
+    expect(manifest.text()).toContain("codex-security validate <bugs...>");
+    expect(manifest.text()).toContain("codex-security patch <bugs...>");
     expect(manifest.text()).toContain(
       "codex-security findings false-positive <occurrenceId>",
     );
@@ -1610,8 +1610,8 @@ describe("CLI", () => {
       [["export", "scan", "--format", "sarif"], "Invalid format"],
       [["export", "scan", "--export-format", "xml"], "Invalid option"],
       [["export", "scan-a", "scan-b"], "Unexpected positional"],
-      [["validate"], "findings..."],
-      [["validate", ""], "A finding must not be empty"],
+      [["validate"], "bugs..."],
+      [["validate", ""], "A bug must not be empty"],
       [["patch"], "issues..."],
       [["patch", ""], "An issue must not be empty"],
       [
