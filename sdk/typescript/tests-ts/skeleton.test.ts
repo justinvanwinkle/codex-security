@@ -6,8 +6,8 @@ import type {
   FindingCodeEvidence,
   FindingRootCause,
   FindingWriteup,
-  ScanHardening,
   ScanRecord,
+  ScanReliability,
 } from "../src/index.js";
 import { main } from "../src/cli.js";
 
@@ -28,23 +28,23 @@ function capture(): {
 }
 
 describe("TypeScript package skeleton", () => {
-  test("exposes canonical finding and hardening fields with public types", () => {
+  test("exposes canonical finding and reliability fields with public types", () => {
     const finding = {} as Finding;
     const scan = {} as ScanRecord;
     const writeup: FindingWriteup | undefined = finding.writeup;
     const evidence: FindingCodeEvidence[] | undefined = finding.codeEvidence;
-    const rootCause: string | FindingRootCause | undefined = finding.rootCause;
-    const hardening: ScanHardening | undefined = scan.hardening;
+    const rootCause: string | FindingRootCause = finding.rootCause;
+    const reliability: ScanReliability | undefined = scan.reliability;
     const reportPath: string | undefined = finding.writeup?.reportPath;
     const firstEvidencePath: string | undefined =
       finding.codeEvidence?.[0]?.path;
-    const portfolioPath: "hardening/hardening.md" | undefined =
-      scan.hardening?.portfolioPath;
+    const portfolioPath: "reliability/reliability.md" | undefined =
+      scan.reliability?.portfolioPath;
     expect([
       writeup,
       evidence,
       rootCause,
-      hardening,
+      reliability,
       reportPath,
       firstEvidencePath,
       portfolioPath,

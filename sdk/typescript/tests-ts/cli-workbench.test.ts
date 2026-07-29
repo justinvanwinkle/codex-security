@@ -514,7 +514,7 @@ describe("CLI workbench", () => {
               target: { kind: "paths", paths: ["src", "packages/core"] },
               mode: "deep",
               pluginVersion: "1.2.3",
-              failOnSeverity: "high",
+              failOnPriority: "p1",
               knowledgeBasePaths: ["/original/security.md"],
               config: savedConfig,
             },
@@ -529,7 +529,7 @@ describe("CLI workbench", () => {
       mode: "deep",
       parentScanId: "scan-original",
       expectedPluginVersion: "1.2.3",
-      failureSeverity: "high",
+      failurePriority: "p1",
       knowledgeBasePaths: ["/original/security.md"],
     });
 

@@ -1,10 +1,17 @@
-"""Shared constants for the Codex Security workbench."""
+"""Shared constants for the Codex Bugs workbench."""
 
 import argparse
 
 MODES = ("diff", "standard", "deep")
 DIFF_TARGET_KINDS = ("working_tree", "commit", "range")
-PHASES = ("preflight", "threat_model", "discovery", "validation", "attack_path", "reporting")
+PHASES = (
+    "preflight",
+    "threat_model",
+    "discovery",
+    "validation",
+    "attack_path",
+    "reporting",
+)
 PHASE_PROGRESS_UNITS = (
     "checks",
     "threat_surfaces",
@@ -13,7 +20,7 @@ PHASE_PROGRESS_UNITS = (
     "validated_findings",
     "report_artifacts",
 )
-FINDING_SEVERITIES = ("critical", "high", "medium", "low", "informational")
+FINDING_PRIORITIES = ("p0", "p1", "p2", "p3")
 FINDING_STATUSES = ("open", "closed")
 FINDING_CLOSE_REASONS = ("already_fixed", "wont_fix", "false_positive")
 REMEDIATION_STATES = (

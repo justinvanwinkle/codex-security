@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 async function copyExample(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "codex-security-contract-"));
+  const root = await mkdtemp(join(tmpdir(), "codex-bugs-contract-"));
   temporaryDirectories.push(root);
   const scanDir = join(root, "scan");
   await cp(EXAMPLE, scanDir, { recursive: true });
@@ -61,10 +61,10 @@ function setFindingIdentity(
   manifest: Record<string, any>,
   finding: Record<string, any>,
 ): void {
-  const fingerprint = `codex-security/v1:sha256:${createHash("sha256")
+  const fingerprint = `codex-bugs/v1:sha256:${createHash("sha256")
     .update(
       [
-        "codex-security/v1",
+        "codex-bugs/v1",
         manifest["scan"]["target"]["targetId"],
         finding["ruleId"],
         finding["identity"]["anchor"],
@@ -73,10 +73,10 @@ function setFindingIdentity(
     )
     .digest("hex")}`;
   finding["fingerprints"] = {
-    algorithm: "codex-security/v1",
+    algorithm: "codex-bugs/v1",
     primary: fingerprint,
   };
-  finding["findingId"] = `csf_${createHash("sha256")
+  finding["findingId"] = `bug_${createHash("sha256")
     .update(fingerprint)
     .digest("hex")
     .slice(0, 24)}`;
@@ -103,11 +103,15 @@ describe("canonical scan contract", () => {
   test("loads the unchanged plugin example with typed canonical names", async () => {
     const scanDir = await copyExample();
     const contract = await loadContract(scanDir, { pluginRoot: PLUGIN_ROOT });
-    expect(contract.manifest.documentType).toBe("codex-security.scan-manifest");
+    expect(contract.manifest.documentType).toBe("codex-bugs.scan-manifest");
+    expect(contract.manifest.scan.producer.name).toBe("codex-bugs-plugin");
     expect(contract.manifest.scan.target.targetId).toBe(
       "target_sha256_example",
     );
-    expect(contract.findings.findings[0]?.severity.level).toBe("high");
+    expect(contract.findings.findings[0]?.priority.level).toBe("p2");
+    expect(contract.findings.findings[0]?.locations[0]?.role).toBe(
+      "root_cause",
+    );
     expect(contract.coverage.mode).toBe("repository");
     expect(contract.findings.scanId).toBe(contract.manifest.scan.id);
   });
@@ -127,9 +131,7 @@ describe("canonical scan contract", () => {
   test.skipIf(process.platform === "win32")(
     "accepts a scan directory beneath a symlinked parent",
     async () => {
-      const root = await mkdtemp(
-        join(tmpdir(), "codex-security-contract-link-"),
-      );
+      const root = await mkdtemp(join(tmpdir(), "codex-bugs-contract-link-"));
       temporaryDirectories.push(root);
       const parent = join(root, "actual-parent");
       const linkedParent = join(root, "linked-parent");
@@ -162,7 +164,7 @@ describe("canonical scan contract", () => {
 
   test("rejects oversized contract schemas before parsing them", async () => {
     const pluginRoot = await mkdtemp(
-      join(tmpdir(), "codex-security-schema-large-"),
+      join(tmpdir(), "codex-bugs-schema-large-"),
     );
     temporaryDirectories.push(pluginRoot);
     await cp(join(PLUGIN_ROOT, "schemas"), join(pluginRoot, "schemas"), {
@@ -229,7 +231,7 @@ describe("canonical scan contract", () => {
       ],
     ] as const) {
       const pluginRoot = await mkdtemp(
-        join(tmpdir(), "codex-security-schema-invalid-"),
+        join(tmpdir(), "codex-bugs-schema-invalid-"),
       );
       temporaryDirectories.push(pluginRoot);
       await mkdir(join(pluginRoot, "schemas"));
@@ -246,7 +248,7 @@ describe("canonical scan contract", () => {
 
   test("does not expose attacker-controlled schema compilation errors", async () => {
     const pluginRoot = await mkdtemp(
-      join(tmpdir(), "codex-security-schema-compile-"),
+      join(tmpdir(), "codex-bugs-schema-compile-"),
     );
     temporaryDirectories.push(pluginRoot);
     await mkdir(join(pluginRoot, "schemas"));
@@ -448,11 +450,11 @@ describe("canonical scan contract", () => {
       [
         "wrong identities",
         (_manifest, findings) => {
-          findings["findings"][0]["findingId"] = `csf_${"0".repeat(24)}`;
+          findings["findings"][0]["findingId"] = `bug_${"0".repeat(24)}`;
           findings["findings"][0]["occurrenceId"] = `occ_${"1".repeat(24)}`;
           findings["findings"][0]["fingerprints"] = {
-            algorithm: "codex-security/v1",
-            primary: `codex-security/v1:sha256:${"2".repeat(64)}`,
+            algorithm: "codex-bugs/v1",
+            primary: `codex-bugs/v1:sha256:${"2".repeat(64)}`,
           };
         },
         "derived fingerprint identity",
@@ -551,19 +553,6 @@ describe("canonical scan contract", () => {
       const findingsPath = join(scanDir, "findings.json");
       const findings = await readJson(findingsPath);
       const finding = findings["findings"][0];
-      if (field === "evidenceStartLine" || field === "evidenceEndLine") {
-        finding["codeEvidence"] = [
-          {
-            id: "source",
-            label: "Source",
-            path: "src/extract.py",
-            startLine: 41,
-            endLine: 44,
-            code: "extract()",
-            explanation: "Source evidence",
-          },
-        ];
-      }
       if (field === "overflow") {
         finding["extensions"] = { overflow: 0 };
       }
@@ -572,13 +561,13 @@ describe("canonical scan contract", () => {
       const replacement = field === "overflow" ? "1e400" : "9007199254740993";
       const needle =
         field === "startLine"
-          ? '"startLine": 41'
+          ? '"startLine": 27'
           : field === "endLine"
-            ? '"endLine": 44'
+            ? '"endLine": 27'
             : field === "evidenceStartLine"
-              ? '"startLine": 41'
+              ? '"startLine": 27'
               : field === "evidenceEndLine"
-                ? '"endLine": 44'
+                ? '"endLine": 27'
                 : '"overflow": 0';
       if (field === "evidenceStartLine" || field === "evidenceEndLine") {
         const last = text.lastIndexOf(needle);
@@ -598,9 +587,9 @@ describe("canonical scan contract", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "rejects missing or symlinked derived writeup and hardening files",
+    "rejects missing or symlinked derived writeup and reliability files",
     async () => {
-      for (const kind of ["writeup", "hardening"] as const) {
+      for (const kind of ["writeup", "reliability"] as const) {
         for (const symlinked of [false, true]) {
           const scanDir = await copyExample();
           const manifestPath = join(scanDir, "scan-manifest.json");
@@ -610,11 +599,11 @@ describe("canonical scan contract", () => {
           const relativePath =
             kind === "writeup"
               ? "findings/report/report.md"
-              : "hardening/hardening.md";
+              : "reliability/reliability.md";
           if (kind === "writeup") {
             findings["findings"][0]["writeup"] = { reportPath: relativePath };
           } else {
-            manifest["scan"]["hardening"] = { portfolioPath: relativePath };
+            manifest["scan"]["reliability"] = { portfolioPath: relativePath };
           }
           await writeJson(manifestPath, manifest);
           await writeJson(findingsPath, findings);
@@ -631,7 +620,7 @@ describe("canonical scan contract", () => {
           ).rejects.toThrow(
             kind === "writeup"
               ? "writeup.reportPath"
-              : "hardening.portfolioPath",
+              : "reliability.portfolioPath",
           );
         }
       }
@@ -645,15 +634,18 @@ describe("canonical scan contract", () => {
     const manifest = await readJson(manifestPath);
     const findings = await readJson(findingsPath);
     manifest["scan"]["scope"]["summary"] = "\u0085";
-    manifest["scan"]["hardening"] = {
-      portfolioPath: "hardening/hardening.md",
+    manifest["scan"]["reliability"] = {
+      portfolioPath: "reliability/reliability.md",
     };
     findings["findings"][0]["writeup"] = {
       reportPath: "findings/report/report.md",
     };
-    await mkdir(join(scanDir, "hardening"));
+    await mkdir(join(scanDir, "reliability"));
     await mkdir(join(scanDir, "findings", "report"), { recursive: true });
-    await writeFile(join(scanDir, "hardening", "hardening.md"), "hardening\n");
+    await writeFile(
+      join(scanDir, "reliability", "reliability.md"),
+      "reliability\n",
+    );
     await writeFile(
       join(scanDir, "findings", "report", "report.md"),
       "report\n",
@@ -687,27 +679,30 @@ describe("canonical scan contract", () => {
         },
       ],
       [
-        "threat summary",
+        "behavior summary",
         (manifest) => {
-          manifest["scan"]["threatModel"] = { summary: " " };
+          manifest["scan"]["behaviorModel"] = { summary: " " };
         },
       ],
       [
-        "threat list",
+        "behavior list",
         (manifest) => {
-          manifest["scan"]["threatModel"] = { summary: "ok", assets: [" "] };
+          manifest["scan"]["behaviorModel"] = {
+            summary: "ok",
+            entryPoints: [" "],
+          };
         },
       ],
       [
-        "severity vector",
+        "priority rationale",
         (_manifest, findings) => {
-          findings["findings"][0]["severity"]["vector"] = " ";
+          findings["findings"][0]["priority"]["rationale"] = " ";
         },
       ],
       [
-        "location role",
+        "behavior trigger",
         (_manifest, findings) => {
-          findings["findings"][0]["locations"][0]["role"] = " ";
+          findings["findings"][0]["behavior"]["trigger"] = " ";
         },
       ],
       [
@@ -753,9 +748,9 @@ describe("canonical scan contract", () => {
         },
       ],
       [
-        "remediation test",
+        "regression test",
         (_manifest, findings) => {
-          findings["findings"][0]["remediationTests"] = [" "];
+          findings["findings"][0]["regressionTests"] = [" "];
         },
       ],
       [
@@ -771,9 +766,9 @@ describe("canonical scan contract", () => {
         },
       ],
       [
-        "surface risk",
+        "surface behavior",
         (_manifest, _findings, coverage) => {
-          coverage["surfaces"][0]["riskArea"] = " ";
+          coverage["surfaces"][0]["behaviorArea"] = " ";
         },
       ],
       [
@@ -800,7 +795,9 @@ describe("canonical scan contract", () => {
       description ===
       "accepts representative schema-only minLength fields in each contract document"
         ? cases.filter(([name]) =>
-            ["scope list", "severity vector", "surface notes"].includes(name),
+            ["scope list", "priority rationale", "surface notes"].includes(
+              name,
+            ),
           )
         : cases;
     for (const [_name, mutate] of selectedCases) {

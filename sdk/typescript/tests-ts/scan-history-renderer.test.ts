@@ -23,7 +23,7 @@ describe("scan history renderer", () => {
             {
               findingId: "internal-persisting-id",
               status: "persisting",
-              severity: "high",
+              priority: "p1",
               title: "Basket ownership check is missing",
               path: "routes/basket.ts",
               beforeOccurrenceIds: ["before-one", "before-two"],
@@ -33,32 +33,32 @@ describe("scan history renderer", () => {
             },
             {
               status: "persisting",
-              severity: "high",
+              priority: "p1",
               title: "Basket modification omits the ownership check",
               path: "routes/basket.ts",
             },
             {
               status: "new",
-              severity: "medium",
+              priority: "p2",
               title: "Order input is evaluated",
               path: "routes/b2bOrder.ts",
             },
             {
               status: "resolved",
-              severity: "informational",
+              priority: "p3",
               title: "Informational cookie observation",
               path: "routes/session.ts",
             },
             {
               status: "resolved",
-              severity: "critical",
+              priority: "p0",
               title: "Login SQL injection bypasses authentication",
               path: "routes/login.ts",
               beforeOccurrenceId: "before-resolved",
             },
             {
               status: "unknown",
-              severity: "high",
+              priority: "p1",
               title: "Complaint upload can overwrite trusted files",
               path: "routes/fileUpload.ts",
               reason:
@@ -66,7 +66,7 @@ describe("scan history renderer", () => {
             },
             {
               status: "unknown",
-              severity: "medium",
+              priority: "p2",
               title: "Session handling might match an earlier finding",
               path: "routes/session.ts",
               reason: "The two findings describe different session flows.",
@@ -77,7 +77,7 @@ describe("scan history renderer", () => {
       ),
     );
 
-    expect(text).toContain("CODEX SECURITY");
+    expect(text).toContain("CODEX BUGS");
     expect(text).toMatch(
       /SCAN COMPARISON[\s\S]*━━ ✓ Resolved \(2 findings\) ━+[\s\S]*━━ \+ New \(1 finding\) ━+[\s\S]*━━ ● Persisting \(2 findings\) ━+[\s\S]*━━ ○ Not rescanned \(1 finding\) ━+[\s\S]*━━ \? Unknown \(1 finding\) ━+/,
     );
@@ -91,7 +91,7 @@ describe("scan history renderer", () => {
       "The two findings describe different session flows.",
       "juice-shop",
       "aaaaaaaa → bbbbbbbb",
-      "CRITICAL",
+      "P0",
       "2 → 1",
       "Both routes share the same unchecked basket lookup.",
     ]) {
@@ -118,7 +118,7 @@ describe("scan history renderer", () => {
         recipe: { knowledgeBasePaths: ["/demo/threat-model.md"] },
         findings: [
           {
-            severity: "HIGH",
+            priority: "P1",
             title: "Missing auth",
             path: "routes/login.ts",
           },
@@ -207,7 +207,7 @@ describe("scan history renderer", () => {
         config: { model: "gpt-5.6-sol", model_reasoning_effort: "high" },
       },
       findings: Array.from({ length: 20 }, (_, index) => ({
-        severity: { level: "high" },
+        priority: { level: "p1" },
         title: `Finding ${index + 1}`,
         locations: [{ path: "routes/login.ts", startLine: index + 1 }],
       })),

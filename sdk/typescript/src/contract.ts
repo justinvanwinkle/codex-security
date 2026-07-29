@@ -24,7 +24,7 @@ const DOCUMENTS = {
   "findings.json": "findings.schema.json",
   "coverage.json": "coverage.schema.json",
 } as const;
-const PRODUCER_NAME = "codex-security-plugin";
+const PRODUCER_NAME = "codex-bugs-plugin";
 const MAX_CONTRACT_DOCUMENT_BYTES = {
   "scan-manifest.json": 16 * 1024 * 1024,
   "findings.json": 128 * 1024 * 1024,
@@ -49,14 +49,14 @@ const SAFE_SCHEMA_ERROR_PROPERTIES = new Set([
 ]);
 const SAFE_SCHEMA_PATTERNS = new Set([
   "^(?![^:/?#]+://[^/?#]*@)[^?#]+$",
-  "^codex-security-snapshot/v1:sha256:[a-f0-9]{64}$",
+  "^codex-bugs-snapshot/v1:sha256:[a-f0-9]{64}$",
   "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\).+$",
   "^[a-f0-9]{64}$",
   "^(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\)artifacts/.+$",
-  "^csf_[a-f0-9]{24}$",
+  "^bug_[a-f0-9]{24}$",
   "^occ_[a-f0-9]{24}$",
   "^[a-z0-9][a-z0-9._/-]*$",
-  "^codex-security/v1:sha256:[a-f0-9]{64}$",
+  "^codex-bugs/v1:sha256:[a-f0-9]{64}$",
   "^findings/([a-z0-9][a-z0-9._-]*)/\\1\\.md$",
 ]);
 
@@ -262,16 +262,16 @@ function validateCanonicalContract(
       }
     }
 
-    const fingerprint = `codex-security/v1:sha256:${sha256Text(
+    const fingerprint = `codex-bugs/v1:sha256:${sha256Text(
       [
-        "codex-security/v1",
+        "codex-bugs/v1",
         manifest.scan.target.targetId,
         finding.ruleId,
         finding.identity.anchor,
         finding.identity.instance ?? "",
       ].join("\0"),
     )}`;
-    const findingId = `csf_${sha256Text(fingerprint).slice(0, 24)}`;
+    const findingId = `bug_${sha256Text(fingerprint).slice(0, 24)}`;
     const occurrenceId = `occ_${sha256Text(
       [manifest.scan.id, fingerprint].join("\0"),
     ).slice(0, 24)}`;
@@ -448,12 +448,12 @@ async function validateSeal(
     );
     await file.close();
   }
-  const hardening = manifest.scan.hardening;
-  if (hardening !== undefined) {
+  const reliability = manifest.scan.reliability;
+  if (reliability !== undefined) {
     const file = await openCheckedScanFile(
       scanDir,
-      hardening.portfolioPath,
-      "manifest.scan.hardening.portfolioPath",
+      reliability.portfolioPath,
+      "manifest.scan.reliability.portfolioPath",
       signal,
       expectedRoot,
     );

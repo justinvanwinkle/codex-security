@@ -44,7 +44,7 @@ describe("CLI", () => {
   test("exports findings to stdout without initializing Codex", async () => {
     for (const [format, expected] of [
       ["csv", "occurrence_id,finding_id\n"],
-      ["json", '{"documentType":"codex-security.findings"}\n'],
+      ["json", '{"documentType":"codex-bugs.findings"}\n'],
       ["sarif", '{"version":"2.1.0"}\n'],
     ] as const) {
       const stdout = capture();
@@ -86,7 +86,7 @@ describe("CLI", () => {
           dependencies(),
         ),
       ).toBe(0);
-      expect(contents).toBe('{"documentType":"codex-security.findings"}\n');
+      expect(contents).toBe('{"documentType":"codex-bugs.findings"}\n');
       expect(stdout.writableEnded).toBe(false);
     } finally {
       stdout.destroy();
@@ -310,11 +310,7 @@ describe("CLI", () => {
     try {
       for (const [format, filename, expected] of [
         ["csv", "findings.csv", "occurrence_id,finding_id\n"],
-        [
-          "json",
-          "findings.json",
-          '{"documentType":"codex-security.findings"}\n',
-        ],
+        ["json", "findings.json", '{"documentType":"codex-bugs.findings"}\n'],
         ["sarif", "results.sarif", '{"version":"2.1.0"}\n'],
       ] as const) {
         const stdout = capture();
@@ -468,7 +464,7 @@ describe("CLI", () => {
       ).toBe(0);
       expect(
         JSON.parse(await readFile(join(actualOutput, "results.json"), "utf8")),
-      ).toMatchObject({ documentType: "codex-security.findings" });
+      ).toMatchObject({ documentType: "codex-bugs.findings" });
       expect(stdout.text()).toBe("");
       expect(stderr.text()).toBe(`JSON: ${output}\n`);
     } finally {

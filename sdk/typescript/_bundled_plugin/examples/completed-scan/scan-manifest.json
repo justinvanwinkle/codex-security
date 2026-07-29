@@ -1,10 +1,10 @@
 {
-  "documentType": "codex-security.scan-manifest",
+  "documentType": "codex-bugs.scan-manifest",
   "schemaVersion": "1.0",
   "scan": {
     "id": "scan_example_001",
     "producer": {
-      "name": "codex-security-plugin",
+      "name": "codex-bugs-plugin",
       "version": "0.1.0"
     },
     "status": "completed",
@@ -17,7 +17,7 @@
       "displayName": "example/repo",
       "remote": "https://github.com/example/repo",
       "revision": "deadbeef",
-      "snapshotDigest": "codex-security-snapshot/v1:sha256:ed88f96a4c1a06603a41b3f261f59c3de2555c367ef6ad3bb8b9e483495d34eb"
+      "snapshotDigest": "codex-bugs-snapshot/v1:sha256:ed88f96a4c1a06603a41b3f261f59c3de2555c367ef6ad3bb8b9e483495d34eb"
     },
     "scope": {
       "includePaths": [
@@ -25,17 +25,40 @@
       ],
       "excludePaths": []
     },
+    "behaviorModel": {
+      "summary": "The repository exposes a one-based pagination helper used by request handlers.",
+      "entryPoints": [
+        "HTTP list endpoints"
+      ],
+      "workflows": [
+        "Translate a requested page and page size into a result offset."
+      ],
+      "invariants": [
+        "Page 1 begins at offset 0.",
+        "Adjacent pages neither skip nor repeat records."
+      ],
+      "errorSemantics": [
+        "Invalid page numbers are rejected before offset calculation."
+      ],
+      "compatibilityRequirements": [
+        "Public API page numbers remain one-based."
+      ],
+      "environmentAssumptions": [
+        "Results are returned in a deterministic order."
+      ],
+      "openQuestions": []
+    },
     "coverageRef": "coverage.json",
     "findingsRef": "findings.json",
     "artifacts": [
       {
         "path": "findings.json",
-        "sha256": "db5ce8533c1b6cd9131f9e12e8bb705f63474caa2a3f7dd21207666b3a8da777",
+        "sha256": "349082418fbf28e42ba1bdd07eb95e1b151ffc3d67a4aff54e2b908f5ca47b96",
         "mediaType": "application/json"
       },
       {
         "path": "coverage.json",
-        "sha256": "ca91e7a3a89a477796b912232bb3473dead1d342f8b6b37b073bda168819aaa6",
+        "sha256": "45b588191241b86dd7a1ea2703bb5c8c3209b4f6bfa83d4eb90e4736b38c2012",
         "mediaType": "application/json"
       }
     ]

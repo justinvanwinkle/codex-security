@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://openai.com/codex-security/schemas/coverage.schema.json",
-  "title": "Codex Security scan coverage",
+  "$id": "https://openai.com/codex-bugs/schemas/coverage.schema.json",
+  "title": "Codex Bugs scan coverage",
   "type": "object",
   "required": [
     "documentType",
@@ -18,7 +18,7 @@
   ],
   "properties": {
     "documentType": {
-      "const": "codex-security.coverage"
+      "const": "codex-bugs.coverage"
     },
     "schemaVersion": {
       "const": "1.0"
@@ -102,7 +102,7 @@
               "pattern": "^(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\)artifacts/.+$"
             }
           },
-          "riskArea": {
+          "behaviorArea": {
             "type": "string",
             "minLength": 1
           },

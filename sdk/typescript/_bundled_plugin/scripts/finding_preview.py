@@ -1,4 +1,4 @@
-"""Bound structured finding details for workbench list responses."""
+"""Bound structured bug details for workbench list responses."""
 
 from __future__ import annotations
 
@@ -10,13 +10,16 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from workbench_constants import (
-    FINDING_ATTACK_PATH_PREVIEW_BYTES,
+    FINDING_ATTACK_PATH_PREVIEW_BYTES as FINDING_BEHAVIOR_PREVIEW_BYTES,
+)
+from workbench_constants import (
     FINDING_CODE_EVIDENCE_LIMIT,
     FINDING_CODE_EVIDENCE_SNIPPET_BYTES,
     FINDING_DETAILS_PREVIEW_BYTES,
-    FINDING_EVIDENCE_EXCERPT_BYTES,
     FINDING_ROOT_CAUSE_PREVIEW_BYTES,
-    FINDING_VALIDATION_PREVIEW_BYTES,
+)
+from workbench_constants import (
+    FINDING_VALIDATION_PREVIEW_BYTES as FINDING_REPRODUCTION_PREVIEW_BYTES,
 )
 
 
@@ -26,86 +29,60 @@ def bounded_finding_details(value: Any) -> dict[str, Any]:
     prepared: dict[str, Any] = {}
     for aliases, maximum_bytes, priority_keys, reserved_fields in (
         (
-            ("rootCause", "root_cause"),
+            ("rootCause",),
             FINDING_ROOT_CAUSE_PREVIEW_BYTES,
             (
                 "summary",
-                "description",
-                "detail",
-                "cause",
-                "rationale",
-                "why",
-                "explanation",
                 "evidenceRefs",
-                "evidence_refs",
+                "code",
+                "language",
             ),
             (
-                (("summary", "description", "detail", "cause", "rationale", "why"), 1_000),
-                (("evidenceRefs", "evidence_refs"), 400),
+                (("summary",), 1_000),
+                (("evidenceRefs",), 400),
+                (("code",), 500),
+                (("language",), 100),
             ),
         ),
         (
-            ("validation",),
-            FINDING_VALIDATION_PREVIEW_BYTES,
+            ("reproduction",),
+            FINDING_REPRODUCTION_PREVIEW_BYTES,
             (
-                "summary",
-                "conclusion",
-                "method",
                 "status",
-                "disposition",
-                "result",
-                "rationale",
-                "evidenceRef",
-                "evidence_ref",
-                "evidenceRefs",
-                "evidence_refs",
-                "assertions",
+                "method",
+                "command",
+                "exitCode",
                 "evidence",
-                "limitations",
+                "counterevidence",
+                "proofGaps",
+                "artifactRefs",
             ),
             (
-                (("summary", "conclusion", "rationale", "detail", "disposition"), 800),
-                (("method",), 256),
                 (("status",), 128),
-                (("evidenceRefs", "evidence_refs"), 400),
-                (("assertions",), 400),
-                (("evidence",), 400),
-                (("limitations",), 400),
+                (("method",), 512),
+                (("command",), 512),
+                (("evidence",), 700),
+                (("counterevidence",), 300),
+                (("proofGaps",), 300),
+                (("artifactRefs",), 300),
             ),
         ),
         (
-            ("attackPath",),
-            FINDING_ATTACK_PATH_PREVIEW_BYTES,
+            ("behavior",),
+            FINDING_BEHAVIOR_PREVIEW_BYTES,
             (
-                "narrative",
-                "summary",
-                "description",
-                "dataFlow",
-                "data_flow",
-                "dataflow",
-                "path",
-                "reachability",
-                "steps",
-                "authScope",
-                "auth_scope",
-                "vector",
+                "trigger",
                 "preconditions",
-                "assumptions",
-                "impact",
-                "likelihood",
-                "evidenceRefs",
-                "evidence_refs",
+                "expected",
+                "actual",
+                "consequence",
             ),
             (
-                (("narrative", "summary", "description"), 600),
-                (("dataFlow", "data_flow", "dataflow", "path"), 600),
-                (("reachability",), 500),
-                (("steps",), 500),
-                (("authScope", "auth_scope"), 200),
-                (("vector",), 200),
-                (("preconditions",), 500),
-                (("assumptions",), 300),
-                (("evidenceRefs", "evidence_refs"), 300),
+                (("trigger",), 700),
+                (("preconditions",), 700),
+                (("expected",), 700),
+                (("actual",), 700),
+                (("consequence",), 700),
             ),
         ),
     ):
@@ -120,33 +97,23 @@ def bounded_finding_details(value: Any) -> dict[str, Any]:
 
     writeup = value.get("writeup")
     if isinstance(writeup, dict) and isinstance(writeup.get("reportPath"), str):
-        prepared["writeup"] = {"reportPath": bounded_json_text(writeup["reportPath"], 512)[0]}
+        prepared["writeup"] = {
+            "reportPath": bounded_json_text(writeup["reportPath"], 512)[0]
+        }
 
-    evidence_key = next(
-        (key for key in ("codeEvidence", "code_evidence") if key in value),
-        None,
-    )
-    if evidence_key is not None:
-        prepared[evidence_key] = bounded_code_evidence(value[evidence_key])
+    if "codeEvidence" in value:
+        prepared["codeEvidence"] = bounded_code_evidence(value["codeEvidence"])
 
     for key in (
         "confidence",
-        "detectedAt",
-        "evidence",
-        "evidenceExcerpt",
         "identity",
+        "priority",
         "provenance",
         "ruleId",
-        "severity",
-        "status",
         "taxonomy",
     ):
         if key in value:
-            prepared[key] = (
-                bounded_json_text(value[key], FINDING_EVIDENCE_EXCERPT_BYTES)[0]
-                if key == "evidenceExcerpt" and isinstance(value[key], str)
-                else value[key]
-            )
+            prepared[key] = value[key]
 
     budget = [FINDING_DETAILS_PREVIEW_BYTES]
     bounded = bounded_json_value(prepared, budget)
@@ -169,13 +136,8 @@ def bounded_finding_section(
     for key in (*priority_keys, *value):
         if key in value and key not in ordered:
             ordered[key] = value[key]
-    evidence_key = next(
-        (key for key in ("codeEvidence", "code_evidence") if key in ordered),
-        None,
-    )
-    if evidence_key is not None:
-        ordered[evidence_key] = bounded_code_evidence(ordered[evidence_key])
-        ordered.pop("code_evidence" if evidence_key == "codeEvidence" else "codeEvidence", None)
+    if "codeEvidence" in ordered:
+        ordered["codeEvidence"] = bounded_code_evidence(ordered["codeEvidence"])
     return bounded_json_value(ordered, [maximum_bytes])
 
 
@@ -209,7 +171,9 @@ def bounded_json_value(value: Any, budget: list[int], *, depth: int = 0) -> Any:
         consume_json_budget(budget, size)
         return bounded
     if value is None or isinstance(value, (bool, int, float)):
-        consume_json_budget(budget, len(json.dumps(value, separators=(",", ":")).encode("utf-8")))
+        consume_json_budget(
+            budget, len(json.dumps(value, separators=(",", ":")).encode("utf-8"))
+        )
         return value
     if isinstance(value, list):
         if not consume_json_budget(budget, 2):

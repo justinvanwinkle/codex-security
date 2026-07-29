@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""Project canonical Codex Security scan JSON into the standard reports."""
+"""Project canonical Codex Bugs scan JSON into the standard reports."""
 
 from __future__ import annotations
 
@@ -11,9 +10,9 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "informational": 4}
+PRIORITY_ORDER = {"p0": 0, "p1": 1, "p2": 2, "p3": 3}
 CONFIDENCE_ORDER = {"high": 0, "medium": 1, "low": 2}
-REPORTABLE_SEVERITIES = {"critical", "high", "medium", "low"}
+REPORTABLE_PRIORITIES = set(PRIORITY_ORDER)
 DISPOSITION_LABELS = {
     "reported": "Reported",
     "no_issue_found": "No issue found",
@@ -30,7 +29,7 @@ class ReportProjectionError(ValueError):
 
 def _load_script(name: str) -> ModuleType:
     path = Path(__file__).resolve().parent / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"codex_security_{name}", path)
+    spec = importlib.util.spec_from_file_location(f"codex_bugs_{name}", path)
     if spec is None or spec.loader is None:
         raise ReportProjectionError(f"could not load report helper: {path}")
     module = importlib.util.module_from_spec(spec)
@@ -119,7 +118,9 @@ def _has_deep_child_metadata(finding: dict[str, Any]) -> bool:
     )
 
 
-def _uses_deep_presentation(coverage: dict[str, Any], findings: list[dict[str, Any]]) -> bool:
+def _uses_deep_presentation(
+    coverage: dict[str, Any], findings: list[dict[str, Any]]
+) -> bool:
     if coverage.get("mode") == "deep_repository":
         return True
     if coverage.get("mode") != "scoped_path":
@@ -132,7 +133,7 @@ def _uses_deep_presentation(coverage: dict[str, Any], findings: list[dict[str, A
 def _deep_title_parts(finding: dict[str, Any]) -> tuple[str, str | None]:
     title = finding.get("title")
     if not isinstance(title, str):
-        return "Untitled finding", None
+        return "Untitled bug", None
     normalized = " ".join(title.split())
     match = re.fullmatch(r"(.+?)\s+\[([^\[\]\n]+)\]", normalized)
     if match is None:
@@ -160,8 +161,12 @@ def _deep_finding_groups(
     findings: list[dict[str, Any]], writeup_paths: list[str | None]
 ) -> list[list[tuple[int, dict[str, Any], str | None]]]:
     groups: dict[str, list[tuple[int, dict[str, Any], str | None]]] = {}
-    for number, (finding, report_path) in enumerate(zip(findings, writeup_paths, strict=True), 1):
-        groups.setdefault(_deep_candidate_id(finding), []).append((number, finding, report_path))
+    for number, (finding, report_path) in enumerate(
+        zip(findings, writeup_paths, strict=True), 1
+    ):
+        groups.setdefault(_deep_candidate_id(finding), []).append(
+            (number, finding, report_path)
+        )
     return list(groups.values())
 
 
@@ -189,7 +194,11 @@ def _deep_group_report_labels(
     report_ids = [_deep_report_id(finding) for _, finding, _ in group]
     report_id_counts = Counter(report_ids)
     labels = [
-        (_deep_title_parts(finding)[1] if report_id_counts[report_id] > 1 else report_id)
+        (
+            _deep_title_parts(finding)[1]
+            if report_id_counts[report_id] > 1
+            else report_id
+        )
         or report_id
         for report_id, (_, finding, _) in zip(report_ids, group, strict=True)
     ]
@@ -205,7 +214,9 @@ def _deep_group_report_labels(
     ]
 
 
-def _deep_group_report_links(group: list[tuple[int, dict[str, Any], str | None]]) -> str:
+def _deep_group_report_links(
+    group: list[tuple[int, dict[str, Any], str | None]],
+) -> str:
     labels = _deep_group_report_labels(group)
     return "<br>".join(
         f"[{_link_label(label, 'Unidentified report')}](#finding-{number})"
@@ -213,13 +224,17 @@ def _deep_group_report_links(group: list[tuple[int, dict[str, Any], str | None]]
     )
 
 
-def _deep_group_writeup_links(group: list[tuple[int, dict[str, Any], str | None]]) -> str:
+def _deep_group_writeup_links(
+    group: list[tuple[int, dict[str, Any], str | None]],
+) -> str:
     labels = _deep_group_report_labels(group)
     links: list[str] = []
     for label, (_, _, report_path) in zip(labels, group, strict=True):
         report_id = _link_label(label, "Unidentified report")
         links.append(
-            f"[Open {report_id}]({report_path})" if report_path else f"{report_id}: inline below"
+            f"[Open {report_id}]({report_path})"
+            if report_path
+            else f"{report_id}: inline below"
         )
     return "<br>".join(links)
 
@@ -231,20 +246,22 @@ def _writeup_report_path(finding: dict[str, Any]) -> str | None:
     if not isinstance(writeup, dict):
         raise ReportProjectionError("finding writeup must be an object")
     report_path = writeup.get("reportPath")
-    if not isinstance(report_path, str) or not WRITEUP_REPORT_PATH_RE.fullmatch(report_path):
+    if not isinstance(report_path, str) or not WRITEUP_REPORT_PATH_RE.fullmatch(
+        report_path
+    ):
         raise ReportProjectionError("finding writeup has an invalid reportPath")
     return report_path
 
 
-def _hardening_portfolio_path(scan: dict[str, Any]) -> str | None:
-    hardening = scan.get("hardening")
-    if hardening is None:
+def _reliability_portfolio_path(scan: dict[str, Any]) -> str | None:
+    reliability = scan.get("reliability")
+    if reliability is None:
         return None
-    if not isinstance(hardening, dict):
-        raise ReportProjectionError("scan hardening must be an object")
-    portfolio_path = hardening.get("portfolioPath")
-    if portfolio_path != "hardening/hardening.md":
-        raise ReportProjectionError("scan hardening has an invalid portfolioPath")
+    if not isinstance(reliability, dict):
+        raise ReportProjectionError("scan reliability must be an object")
+    portfolio_path = reliability.get("portfolioPath")
+    if portfolio_path != "reliability/reliability.md":
+        raise ReportProjectionError("scan reliability has an invalid portfolioPath")
     return portfolio_path
 
 
@@ -253,7 +270,7 @@ def _bullets(items: list[str], fallback: str) -> list[str]:
 
 
 def _code_evidence_catalog(finding: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    raw = finding.get("codeEvidence", finding.get("code_evidence", []))
+    raw = finding.get("codeEvidence", [])
     if not isinstance(raw, list):
         return {}
     return {
@@ -270,18 +287,20 @@ def _section_code_evidence(
     finding: dict[str, Any], section: dict[str, Any]
 ) -> list[dict[str, Any]]:
     catalog = _code_evidence_catalog(finding)
-    refs = section.get("evidenceRefs", section.get("evidence_refs", []))
+    refs = section.get("evidenceRefs", [])
     resolved = (
         [catalog[ref] for ref in refs if isinstance(ref, str) and ref in catalog]
         if isinstance(refs, list)
         else []
     )
-    embedded = section.get("codeEvidence", section.get("code_evidence", []))
+    embedded = section.get("codeEvidence", [])
     if isinstance(embedded, list):
         resolved.extend(
             item
             for item in embedded
-            if isinstance(item, dict) and isinstance(item.get("code"), str) and item["code"].strip()
+            if isinstance(item, dict)
+            and isinstance(item.get("code"), str)
+            and item["code"].strip()
         )
     unique: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
@@ -298,24 +317,24 @@ def _root_cause_code_evidence(
     finding: dict[str, Any], root_cause: dict[str, Any]
 ) -> list[dict[str, Any]]:
     evidence = _section_code_evidence(finding, root_cause)
-    legacy_code = root_cause.get("code")
-    if not isinstance(legacy_code, str) or not legacy_code.strip():
+    inline_code = root_cause.get("code")
+    if not isinstance(inline_code, str) or not inline_code.strip():
         return evidence
-    if any(item["code"] == legacy_code for item in evidence):
+    if any(item["code"] == inline_code for item in evidence):
         return evidence
     root_location = next(
         (
             location
             for location in finding.get("locations", [])
-            if isinstance(location, dict) and location.get("role") == "root_control"
+            if isinstance(location, dict) and location.get("role") == "root_cause"
         ),
         {},
     )
     return [
         *evidence,
         {
-            "code": legacy_code,
-            "label": "Broken control",
+            "code": inline_code,
+            "label": "Root cause",
             "language": root_cause.get("language", ""),
             "location": root_location,
         },
@@ -339,7 +358,9 @@ def _code_evidence_location(item: dict[str, Any]) -> str:
 
 
 def _code_fence(code: str) -> str:
-    longest_run = max((len(match.group(0)) for match in re.finditer(r"`+", code)), default=0)
+    longest_run = max(
+        (len(match.group(0)) for match in re.finditer(r"`+", code)), default=0
+    )
     return "`" * max(3, longest_run + 1)
 
 
@@ -355,7 +376,7 @@ def _code_evidence_lines(evidence: list[dict[str, Any]]) -> list[str]:
         fence = _code_fence(code)
         heading = f"**{label}**"
         if location:
-            heading += f" — `{location}`"
+            heading += f" -- `{location}`"
         lines.extend(["", heading])
         if explanation:
             lines.extend(["", explanation])
@@ -363,10 +384,12 @@ def _code_evidence_lines(evidence: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def _severity_mix(findings: list[dict[str, Any]]) -> str:
-    counts = Counter(finding["severity"]["level"] for finding in findings)
+def _priority_mix(findings: list[dict[str, Any]]) -> str:
+    counts = Counter(finding["priority"]["level"] for finding in findings)
     return (
-        ", ".join(f"{level}: {counts[level]}" for level in SEVERITY_ORDER if counts[level])
+        ", ".join(
+            f"{level}: {counts[level]}" for level in PRIORITY_ORDER if counts[level]
+        )
         or "none"
     )
 
@@ -375,7 +398,9 @@ def _confidence_mix(findings: list[dict[str, Any]]) -> str:
     counts = Counter(finding["confidence"]["level"] for finding in findings)
     return (
         ", ".join(
-            f"{level}: {counts[level]}" for level in ("high", "medium", "low") if counts[level]
+            f"{level}: {counts[level]}"
+            for level in ("high", "medium", "low")
+            if counts[level]
         )
         or "none"
     )
@@ -393,7 +418,7 @@ def _locations(finding: dict[str, Any]) -> str:
 
 def _finding_sort_key(finding: dict[str, Any]) -> tuple[int, str, str]:
     return (
-        SEVERITY_ORDER.get(finding["severity"]["level"], len(SEVERITY_ORDER)),
+        PRIORITY_ORDER.get(finding["priority"]["level"], len(PRIORITY_ORDER)),
         finding.get("occurrenceId", ""),
         finding["title"],
     )
@@ -430,184 +455,225 @@ def _surface_notes(surface: dict[str, Any]) -> str:
     return _cell(f"{notes} Evidence: {evidence}")
 
 
+def _finding_metadata_lines(finding: dict[str, Any]) -> list[str]:
+    priority = finding["priority"]
+    reproduction = finding["reproduction"]
+    taxonomy = finding["taxonomy"]
+    tags = ", ".join(taxonomy["tags"]) or "none"
+    lines = [
+        "| Field | Value |",
+        "| --- | --- |",
+        f"| Priority | {_cell(priority['level'])} |",
+        f"| Impact | {_cell(priority['impact'])} |",
+        f"| Frequency | {_cell(priority['frequency'])} |",
+        f"| Scope | {_cell(priority['scope'])} |",
+        f"| Recoverability | {_cell(priority['recoverability'])} |",
+        f"| Reproduction status | {_cell(reproduction['status'])} |",
+        f"| Confidence | {_cell(finding['confidence']['level'])} |",
+        f"| Confidence rationale | {_cell(finding['confidence']['rationale'])} |",
+        f"| Category | {_cell(taxonomy['category'])} |",
+        f"| Tags | {_cell(tags)} |",
+        f"| Affected lines | {_cell(_locations(finding))} |",
+    ]
+    cwes = ", ".join(taxonomy.get("cwe", []))
+    if cwes:
+        lines.append(f"| CWE interoperability metadata | {_cell(cwes)} |")
+    return lines
+
+
 def _finding_section(number: int, finding: dict[str, Any]) -> list[str]:
-    validation = finding.get("validation") if isinstance(finding.get("validation"), dict) else {}
+    behavior = finding["behavior"]
+    reproduction = finding["reproduction"]
     raw_root_cause = finding.get("rootCause")
     root_cause = raw_root_cause if isinstance(raw_root_cause, dict) else {}
-    attack_path = finding.get("attackPath") if isinstance(finding.get("attackPath"), dict) else {}
-    dataflow = attack_path.get("dataflow") if isinstance(attack_path.get("dataflow"), dict) else {}
-    reachability = (
-        attack_path.get("reachability") if isinstance(attack_path.get("reachability"), dict) else {}
-    )
-    severity = finding["severity"]
-    validation_summary = _text(
-        validation.get("summary"),
-        f"{finding['confidence']['rationale']} Validation details were not recorded separately.",
-    )
-    validation_evidence = _strings(validation.get("evidence"))
-    validation_counterevidence = _strings(validation.get("counterEvidence"))
+    priority = finding["priority"]
     root_cause_summary = _text(
-        raw_root_cause if isinstance(raw_root_cause, str) else root_cause.get("summary"),
-        "",
+        raw_root_cause
+        if isinstance(raw_root_cause, str)
+        else root_cause.get("summary"),
+        "No root-cause summary was recorded.",
     )
     root_cause_code_evidence = _root_cause_code_evidence(finding, root_cause)
-    validation_code_evidence = _section_code_evidence(finding, validation)
-    attack_path_code_evidence = _section_code_evidence(finding, attack_path)
-    dataflow_summary = _text(
-        dataflow.get("summary"),
-        f"The canonical finding records the affected path at {_locations(finding)}, but no expanded source-to-sink narrative was recorded.",
-    )
-    reachability_summary = _text(
-        reachability.get("summary"),
-        "Reachability was not recorded beyond the canonical finding summary and affected locations.",
-    )
-    severity_rationale = _text(
-        severity.get("rationale"),
-        f"The scan assigned {severity['level']} severity; no separate canonical severity rationale was recorded.",
-    )
-    severity_change = _text(
-        severity.get("changeConditions"),
-        "Additional runtime or deployment evidence could raise or lower this severity.",
-    )
-    remediation_tests = _strings(finding.get("remediationTests"))
+    reproduction_evidence = _strings(reproduction["evidence"])
+    reproduction_counterevidence = _strings(reproduction["counterevidence"])
+    proof_gaps = _strings(reproduction["proofGaps"])
+    artifact_refs = _strings(reproduction["artifactRefs"])
+    regression_tests = _strings(finding["regressionTests"])
     preventive_controls = _strings(finding.get("preventiveControls"))
-    cwes = ", ".join(finding["taxonomy"]["cwe"]) or "none"
-    title = _text(finding["title"], "Untitled finding")
+    title = _text(finding["title"], "Untitled bug")
     lines = [
         f'<a id="finding-{number}"></a>',
         "",
         f"### [{number}] {title}",
         "",
-        "| Field | Value |",
-        "| --- | --- |",
-        f"| Severity | {_cell(severity['level'])} |",
-        f"| Confidence | {_cell(finding['confidence']['level'])} |",
-        f"| Confidence rationale | {_cell(finding['confidence']['rationale'])} |",
-        f"| Category | {_cell(finding['taxonomy']['category'])} |",
-        f"| CWE | {_cell(cwes)} |",
-        f"| Affected lines | {_cell(_locations(finding))} |",
+        *_finding_metadata_lines(finding),
         "",
         "#### Summary",
         "",
-        _text(finding["summary"], "No canonical finding summary was recorded."),
+        _text(finding["summary"], "No canonical bug summary was recorded."),
+        "",
+        "#### Behavior",
+        "",
+        f"**Trigger:** {_text(behavior['trigger'], 'No trigger was recorded.')}",
     ]
-    if root_cause_summary or root_cause_code_evidence:
-        lines.extend(["", "#### Root Cause", ""])
-        if root_cause_summary:
-            lines.append(root_cause_summary)
-        lines.extend(_code_evidence_lines(root_cause_code_evidence))
-    lines.extend(["", "#### Validation", "", validation_summary])
-    if validation.get("method"):
-        lines.extend(["", f"Validation method: {_text(validation['method'], 'not recorded')}"])
-    lines.extend(_code_evidence_lines(validation_code_evidence))
-    if validation_evidence:
-        lines.extend(["", "Evidence:", *_bullets(validation_evidence, "No evidence recorded.")])
-    if validation_counterevidence:
-        lines.extend(
-            [
-                "",
-                "Counterevidence and remaining uncertainty:",
-                *_bullets(validation_counterevidence, "None recorded."),
-            ]
-        )
-    lines.extend(["", "#### Dataflow", "", dataflow_summary])
-    for label, key in (("Source", "source"), ("Sink", "sink"), ("Outcome", "outcome")):
-        if dataflow.get(key):
-            lines.extend(["", f"- **{label}:** {_text(dataflow[key], 'not recorded')}"])
-    transformations = _strings(dataflow.get("transformations"))
-    if transformations:
-        lines.extend(["", "Transformations:", *_bullets(transformations, "None recorded.")])
-    lines.extend(_code_evidence_lines(attack_path_code_evidence))
-    lines.extend(["", "#### Reachability", "", reachability_summary])
-    for label, key in (
-        ("Attacker", "attacker"),
-        ("Entry point", "entrypoint"),
-        ("Outcome", "outcome"),
-    ):
-        if reachability.get(key):
-            lines.extend(["", f"- **{label}:** {_text(reachability[key], 'not recorded')}"])
-    preconditions = _strings(reachability.get("preconditions"))
+    preconditions = _strings(behavior["preconditions"])
     if preconditions:
         lines.extend(["", "Preconditions:", *_bullets(preconditions, "None recorded.")])
     lines.extend(
         [
             "",
-            "#### Severity",
+            f"**Expected:** {_text(behavior['expected'], 'No expected behavior was recorded.')}",
             "",
-            f"**{severity['level'].capitalize()}** — {severity_rationale}",
+            f"**Actual:** {_text(behavior['actual'], 'No actual behavior was recorded.')}",
             "",
-            severity_change,
+            "#### Reproduction",
+            "",
+            f"**Status:** {_text(reproduction['status'], 'not recorded')}",
+            "",
+            f"**Method:** {_text(reproduction['method'], 'not recorded')}",
+        ]
+    )
+    if reproduction.get("command"):
+        lines.extend(
+            ["", f"**Command:** {_text(reproduction['command'], 'not recorded')}"]
+        )
+    if "exitCode" in reproduction:
+        lines.extend(["", f"**Exit code:** {reproduction['exitCode']}"])
+    lines.extend(
+        ["", "Evidence:", *_bullets(reproduction_evidence, "No evidence recorded.")]
+    )
+    if reproduction_counterevidence:
+        lines.extend(
+            [
+                "",
+                "Counterevidence:",
+                *_bullets(reproduction_counterevidence, "None recorded."),
+            ]
+        )
+    if proof_gaps:
+        lines.extend(["", "Proof gaps:", *_bullets(proof_gaps, "None recorded.")])
+    if artifact_refs:
+        lines.extend(["", "Artifacts:", *_bullets(artifact_refs, "None recorded.")])
+    lines.extend(["", "#### Root Cause", "", root_cause_summary])
+    lines.extend(_code_evidence_lines(root_cause_code_evidence))
+    lines.extend(
+        [
+            "",
+            "#### Consequence",
+            "",
+            _text(behavior["consequence"], "No consequence was recorded."),
+            "",
+            "#### Priority",
+            "",
+            f"**{priority['level'].upper()}** -- {_text(priority['rationale'], 'No priority rationale was recorded.')}",
+            "",
+            f"- **Impact:** {_text(priority['impact'], 'not recorded')}",
+            f"- **Frequency:** {_text(priority['frequency'], 'not recorded')}",
+            f"- **Scope:** {_text(priority['scope'], 'not recorded')}",
+            f"- **Recoverability:** {_text(priority['recoverability'], 'not recorded')}",
+            "",
+            _text(
+                priority["changeConditions"],
+                "No priority change conditions were recorded.",
+            ),
             "",
             "#### Remediation",
             "",
             _text(finding["remediation"], "No canonical remediation was recorded."),
         ]
     )
-    if remediation_tests:
-        lines.extend(["", "Tests:", *_bullets(remediation_tests, "No tests recorded.")])
     if preventive_controls:
-        lines.extend(["", "Preventive controls:", *_bullets(preventive_controls, "None recorded.")])
+        lines.extend(
+            [
+                "",
+                "Preventive controls:",
+                *_bullets(preventive_controls, "None recorded."),
+            ]
+        )
+    lines.extend(
+        [
+            "",
+            "#### Regression Tests",
+            "",
+            *_bullets(regression_tests, "No regression tests were recorded."),
+        ]
+    )
     return lines
 
 
-def _linked_finding_section(number: int, finding: dict[str, Any], report_path: str) -> list[str]:
-    cwes = ", ".join(finding["taxonomy"]["cwe"]) or "none"
-    title = _text(finding["title"], "Untitled finding")
-    link = f"[detailed technical write-up]({report_path})"
+def _linked_finding_section(
+    number: int, finding: dict[str, Any], report_path: str
+) -> list[str]:
+    title = _text(finding["title"], "Untitled bug")
+    link = f"[detailed bug write-up]({report_path})"
     lines = [
         f'<a id="finding-{number}"></a>',
         "",
         f"### [{number}] {title}",
         "",
-        "| Field | Value |",
-        "| --- | --- |",
-        f"| Severity | {_cell(finding['severity']['level'])} |",
-        f"| Confidence | {_cell(finding['confidence']['level'])} |",
-        f"| Confidence rationale | {_cell(finding['confidence']['rationale'])} |",
-        f"| Category | {_cell(finding['taxonomy']['category'])} |",
-        f"| CWE | {_cell(cwes)} |",
-        f"| Affected lines | {_cell(_locations(finding))} |",
+        *_finding_metadata_lines(finding),
     ]
-    for heading in ("Summary", "Validation", "Dataflow", "Reachability", "Severity", "Remediation"):
+    for heading in (
+        "Summary",
+        "Behavior",
+        "Reproduction",
+        "Root Cause",
+        "Consequence",
+        "Priority",
+        "Remediation",
+        "Regression Tests",
+    ):
         lines.extend(["", f"#### {heading}", "", f"See the {link}."])
     return lines
 
 
 def build_report_markdown(
-    manifest: dict[str, Any], findings_document: dict[str, Any], coverage: dict[str, Any]
+    manifest: dict[str, Any],
+    findings_document: dict[str, Any],
+    coverage: dict[str, Any],
 ) -> str:
     scan = manifest["scan"]
     target = scan["target"]
     scope = scan["scope"]
-    threat_model = scan.get("threatModel") if isinstance(scan.get("threatModel"), dict) else {}
+    behavior_model = (
+        scan.get("behaviorModel") if isinstance(scan.get("behaviorModel"), dict) else {}
+    )
     findings = sorted(
         (
             finding
             for finding in findings_document["findings"]
-            if finding["severity"]["level"] in REPORTABLE_SEVERITIES
+            if finding["priority"]["level"] in REPORTABLE_PRIORITIES
         ),
         key=_finding_sort_key,
     )
     writeup_paths = [_writeup_report_path(finding) for finding in findings]
     duplicate_writeup_paths = sorted(
         path
-        for path, count in Counter(path for path in writeup_paths if path is not None).items()
+        for path, count in Counter(
+            path for path in writeup_paths if path is not None
+        ).items()
         if count > 1
     )
     if duplicate_writeup_paths:
         raise ReportProjectionError(
-            "reportable findings have duplicate writeup reportPath values: "
+            "reportable bugs have duplicate writeup reportPath values: "
             + ", ".join(duplicate_writeup_paths)
         )
     deep_presentation = _uses_deep_presentation(coverage, findings)
-    deep_finding_groups = _deep_finding_groups(findings, writeup_paths) if deep_presentation else []
-    hardening_portfolio_path = _hardening_portfolio_path(scan)
-    include_paths = _strings(coverage.get("includePaths", scope.get("includePaths", [])))
-    exclude_paths = _strings(coverage.get("excludePaths", scope.get("excludePaths", [])))
+    deep_finding_groups = (
+        _deep_finding_groups(findings, writeup_paths) if deep_presentation else []
+    )
+    reliability_portfolio_path = _reliability_portfolio_path(scan)
+    include_paths = _strings(
+        coverage.get("includePaths", scope.get("includePaths", []))
+    )
+    exclude_paths = _strings(
+        coverage.get("excludePaths", scope.get("excludePaths", []))
+    )
     limitations = _strings(scope.get("limitations"))
     explicit_exclusions = coverage.get("explicitExclusions", [])
     lines = [
-        f"# Security Review: {_text(target['displayName'], 'Unknown target')}",
+        f"# Bug Report: {_text(target['displayName'], 'Unknown target')}",
         "",
         "## Scope",
         "",
@@ -636,18 +702,24 @@ def build_report_markdown(
                 f"{_text(exclusion.get('reason'), 'reason not recorded')}"
             )
     if limitations:
-        lines.extend(["", "Limitations and exclusions:", *_bullets(limitations, "None recorded.")])
+        lines.extend(
+            [
+                "",
+                "Limitations and exclusions:",
+                *_bullets(limitations, "None recorded."),
+            ]
+        )
     summary_count_lines = (
         [
-            f"| Reportable DSS findings | {len(deep_finding_groups)} |",
-            f"| Report instances | {len(findings)} |",
-            f"| Report severity mix | {_severity_mix(findings)} |",
-            f"| Report confidence mix | {_confidence_mix(findings)} |",
+            f"| Reportable bug groups | {len(deep_finding_groups)} |",
+            f"| Bug instances | {len(findings)} |",
+            f"| Bug priority mix | {_priority_mix(findings)} |",
+            f"| Bug confidence mix | {_confidence_mix(findings)} |",
         ]
         if deep_presentation
         else [
-            f"| Reportable findings | {len(findings)} |",
-            f"| Severity mix | {_severity_mix(findings)} |",
+            f"| Confirmed bugs | {len(findings)} |",
+            f"| Priority mix | {_priority_mix(findings)} |",
             f"| Confidence mix | {_confidence_mix(findings)} |",
         ]
     )
@@ -660,63 +732,75 @@ def build_report_markdown(
             "| --- | --- |",
             *summary_count_lines,
             f"| Coverage | {coverage['completeness']} |",
-            f"| Validation mode | {_cell(scope.get('validationMode', 'not recorded'))} |",
+            f"| Reproduction mode | {_cell(scope.get('validationMode', 'not recorded'))} |",
             "",
             "Canonical artifacts: `scan-manifest.json`, `findings.json`, and `coverage.json`. This report is a deterministic projection of those files.",
             "",
-            "## Threat Model",
+            "## Behavior Model",
             "",
             _text(
-                threat_model.get("summary"),
-                "No explicit canonical threat-model summary was recorded.",
+                behavior_model.get("summary"),
+                "No explicit canonical behavior-model summary was recorded.",
             ),
         ]
     )
     for heading, key, fallback in (
-        ("Assets", "assets", "No assets were recorded."),
-        ("Trust Boundaries", "trustBoundaries", "No trust boundaries were recorded."),
+        ("Entry Points", "entryPoints", "No entry points were recorded."),
+        ("Workflows", "workflows", "No workflows were recorded."),
+        ("Invariants", "invariants", "No invariants were recorded."),
+        ("Error Semantics", "errorSemantics", "No error semantics were recorded."),
         (
-            "Attacker Capabilities",
-            "attackerCapabilities",
-            "No attacker capabilities were recorded.",
+            "Compatibility Requirements",
+            "compatibilityRequirements",
+            "No compatibility requirements were recorded.",
         ),
-        ("Security Objectives", "securityObjectives", "No security objectives were recorded."),
-        ("Assumptions", "assumptions", "No assumptions were recorded."),
+        (
+            "Environment Assumptions",
+            "environmentAssumptions",
+            "No environment assumptions were recorded.",
+        ),
+        (
+            "Open Questions",
+            "openQuestions",
+            "No behavior-model questions were recorded.",
+        ),
     ):
-        values = _strings(threat_model.get(key))
+        values = _strings(behavior_model.get(key))
         if values:
             lines.extend(["", f"### {heading}", "", *_bullets(values, fallback)])
-    lines.extend(["", "## Findings", ""])
+    lines.extend(["", "## Confirmed Bugs", ""])
     if findings:
         if deep_presentation:
             lines.extend(
                 [
-                    "| Findings | Reports | Severity | Confidence | Detailed write-up |",
+                    "| Bugs | Reports | Priority | Confidence | Detailed write-up |",
                     "| --- | --- | --- | --- | --- |",
                 ]
             )
             for group in deep_finding_groups:
                 lines.append(
                     f"| {_deep_group_titles(group)} | {_deep_group_report_links(group)} "
-                    f"| {_deep_group_levels(group, 'severity', SEVERITY_ORDER)} "
+                    f"| {_deep_group_levels(group, 'priority', PRIORITY_ORDER)} "
                     f"| {_deep_group_levels(group, 'confidence', CONFIDENCE_ORDER)} "
                     f"| {_deep_group_writeup_links(group)} |"
                 )
         else:
             lines.extend(
                 [
-                    "| Finding | Severity | Confidence | Detailed write-up |",
+                    "| Bug | Priority | Confidence | Detailed write-up |",
                     "| --- | --- | --- | --- |",
                 ]
             )
             for number, (finding, report_path) in enumerate(
                 zip(findings, writeup_paths, strict=True), 1
             ):
-                title = _link_label(finding["title"], "Untitled finding")
+                title = _link_label(finding["title"], "Untitled bug")
                 finding_link = f"[{title}](#finding-{number})"
-                writeup_link = f"[Open report]({report_path})" if report_path else "inline below"
+                writeup_link = (
+                    f"[Open report]({report_path})" if report_path else "inline below"
+                )
                 lines.append(
-                    f"| {finding_link} | {finding['severity']['level']} "
+                    f"| {finding_link} | {finding['priority']['level']} "
                     f"| {finding['confidence']['level']} | {writeup_link} |"
                 )
         lines.extend(
@@ -726,35 +810,37 @@ def build_report_markdown(
                 "",
                 "| Label | Meaning |",
                 "| --- | --- |",
-                "| high | Direct evidence supports the finding with no material unresolved blocker. |",
-                "| medium | Evidence supports a plausible issue, but material runtime or reachability proof remains. |",
-                "| low | Evidence is incomplete and the item is retained only for explicit follow-up. |",
+                "| high | Direct reproduction or decisive static evidence confirms the bug with no material unresolved blocker. |",
+                "| medium | Evidence confirms the bug, but limitations reduce certainty about its frequency or scope. |",
+                "| low | Evidence satisfies the bug contract, but material proof gaps remain documented. |",
             ]
         )
         for number, (finding, report_path) in enumerate(
             zip(findings, writeup_paths, strict=True), 1
         ):
             if report_path is not None:
-                lines.extend(["", *_linked_finding_section(number, finding, report_path)])
+                lines.extend(
+                    ["", *_linked_finding_section(number, finding, report_path)]
+                )
             else:
                 lines.extend(["", *_finding_section(number, finding)])
     else:
         lines.extend(
             [
-                "### No findings",
+                "### No bugs",
                 "",
-                "No reportable findings survived the canonical discovery, validation, and reportability gates.",
+                "No reportable bugs survived the canonical discovery, reproduction, and reportability gates.",
             ]
         )
-    if hardening_portfolio_path is not None:
+    if reliability_portfolio_path is not None:
         lines.extend(
             [
                 "",
-                "## Structural Hardening",
+                "## Reliability Portfolio",
                 "",
-                "The scan also produced derived, unsealed design guidance based on the complete finding collection. These proposals describe options and tradeoffs; they do not indicate that any finding has been remediated.",
+                "The scan also produced derived, unsealed reliability guidance based on the complete bug collection. These proposals describe systemic prevention options and tradeoffs; they do not indicate that any bug has been remediated.",
                 "",
-                f"[Open the structural hardening portfolio]({hardening_portfolio_path})",
+                f"[Open the reliability portfolio]({reliability_portfolio_path})",
             ]
         )
     surfaces = coverage.get("surfaces", [])
@@ -762,9 +848,9 @@ def build_report_markdown(
         lines.extend(
             [
                 "",
-                "## Reviewed Surfaces",
+                "## Reviewed Behavioral Surfaces",
                 "",
-                "| Surface | Risk Area | Outcome | Notes |",
+                "| Surface | Behavior Area | Outcome | Notes |",
                 "| --- | --- | --- | --- |",
             ]
         )
@@ -776,7 +862,7 @@ def build_report_markdown(
                 + " | ".join(
                     (
                         _cell(surface.get("label", surface.get("id"))),
-                        _cell(surface.get("riskArea", "not recorded")),
+                        _cell(surface.get("behaviorArea", "not recorded")),
                         _cell(
                             DISPOSITION_LABELS.get(
                                 surface.get("disposition"), surface.get("disposition")
@@ -797,7 +883,9 @@ def build_report_markdown(
                 "followUpPrompt": " ".join(
                     (
                         f"Review deferred unit {item.get('id', 'unknown')} and close its stated proof gap.",
-                        f"Paths: {', '.join(item.get('paths', []))}." if item.get("paths") else "",
+                        f"Paths: {', '.join(item.get('paths', []))}."
+                        if item.get("paths")
+                        else "",
                         (
                             f"Surfaces: {', '.join(item.get('surfaceIds', []))}."
                             if item.get("surfaceIds")
@@ -814,7 +902,9 @@ def build_report_markdown(
         for question in questions:
             if not isinstance(question, dict):
                 continue
-            lines.append(f"- {_text(question.get('question'), 'Unspecified open question.')}")
+            lines.append(
+                f"- {_text(question.get('question'), 'Unspecified open question.')}"
+            )
             prompt = _text(question.get("followUpPrompt"), "")
             if prompt:
                 lines.append(f"  - Follow-up prompt: {prompt}")
@@ -830,7 +920,9 @@ def generate_report_markdown(
     validator = _load_script("validate_report_format")
     errors = validator.validate_report(markdown)
     if errors:
-        raise ReportProjectionError("generated report failed validation: " + "; ".join(errors))
+        raise ReportProjectionError(
+            "generated report failed validation: " + "; ".join(errors)
+        )
     return markdown.encode("utf-8")
 
 

@@ -25,7 +25,9 @@ def git_output(
     git_dir: Path | None = None,
     work_tree: Path | None = None,
 ) -> str | None:
-    completed = git_command(target, *args, text=True, git_dir=git_dir, work_tree=work_tree)
+    completed = git_command(
+        target, *args, text=True, git_dir=git_dir, work_tree=work_tree
+    )
     output = completed.stdout.strip()
     return output if completed.returncode == 0 and output else None
 
@@ -36,7 +38,9 @@ def git_bytes(
     git_dir: Path | None = None,
     work_tree: Path | None = None,
 ) -> bytes | None:
-    completed = git_command(target, *args, text=False, git_dir=git_dir, work_tree=work_tree)
+    completed = git_command(
+        target, *args, text=False, git_dir=git_dir, work_tree=work_tree
+    )
     return completed.stdout if completed.returncode == 0 else None
 
 
@@ -70,7 +74,9 @@ def git_command(
         # Git is optional for Codebase scans. Treat an unavailable executable like
         # any other failed Git probe so the target falls back to a directory snapshot.
         empty_output = "" if text else b""
-        return subprocess.CompletedProcess(full_command, 127, empty_output, empty_output)
+        return subprocess.CompletedProcess(
+            full_command, 127, empty_output, empty_output
+        )
 
 
 def update_digest_field(digest: Any, label: bytes, value: bytes) -> None:
@@ -121,7 +127,7 @@ def worktree_content_digest_for_context(
     if tracked is None or untracked is None:
         raise SystemExit("Could not snapshot the selected working-tree changes.")
     digest = hashlib.sha256()
-    update_digest_field(digest, b"format", b"codex-security-snapshot/v1")
+    update_digest_field(digest, b"format", b"codex-bugs-snapshot/v1")
     update_digest_field(digest, b"tracked-diff", tracked)
     for raw_path in sorted(path for path in untracked.split(b"\0") if path):
         relative_path = os.fsdecode(raw_path)
@@ -152,7 +158,9 @@ def worktree_content_digest_for_context(
                         content_digest.update(chunk)
                         content_size += len(chunk)
             except OSError as exc:
-                raise SystemExit(f"Could not read untracked file: {relative_path}") from exc
+                raise SystemExit(
+                    f"Could not read untracked file: {relative_path}"
+                ) from exc
             update_digest_field(digest, b"untracked-kind", b"file")
             update_digest_field(
                 digest,
@@ -166,7 +174,7 @@ def worktree_content_digest_for_context(
             )
         else:
             raise SystemExit(f"Unsupported untracked file type: {relative_path}")
-    return f"codex-security-snapshot/v1:sha256:{digest.hexdigest()}"
+    return f"codex-bugs-snapshot/v1:sha256:{digest.hexdigest()}"
 
 
 def git_worktree_context(target: Path) -> tuple[Path, str]:
@@ -185,7 +193,9 @@ def git_submodule_entries(target: Path) -> tuple[tuple[Path, str], ...]:
     repository, pathspec = git_worktree_context(target)
     staged = git_bytes(repository, "ls-files", "--stage", "-z", "--", pathspec)
     if staged is None:
-        raise SystemExit("Could not inspect Git submodules in the selected working tree.")
+        raise SystemExit(
+            "Could not inspect Git submodules in the selected working tree."
+        )
     entries = []
     for record in (item for item in staged.split(b"\0") if item):
         try:
@@ -216,7 +226,9 @@ def require_clean_submodule_worktrees(target: Path) -> None:
             continue
         root = git_output(submodule, "rev-parse", "--show-toplevel")
         try:
-            is_initialized = root is not None and Path(root).resolve() == submodule.resolve()
+            is_initialized = (
+                root is not None and Path(root).resolve() == submodule.resolve()
+            )
         except OSError:
             is_initialized = False
         if not is_initialized:
@@ -237,7 +249,9 @@ def require_clean_submodule_worktrees(target: Path) -> None:
             "--ignore-submodules=none",
         )
         if status is None:
-            raise SystemExit(f"Could not inspect Git submodule contents: {relative_path}")
+            raise SystemExit(
+                f"Could not inspect Git submodule contents: {relative_path}"
+            )
         if status:
             raise SystemExit(
                 f"Dirty Git submodules are not supported for remediation integrity checks: {relative_path}"
@@ -247,9 +261,9 @@ def require_clean_submodule_worktrees(target: Path) -> None:
 
 def clean_worktree_content_digest() -> str:
     digest = hashlib.sha256()
-    update_digest_field(digest, b"format", b"codex-security-snapshot/v1")
+    update_digest_field(digest, b"format", b"codex-bugs-snapshot/v1")
     update_digest_field(digest, b"tracked-diff", b"")
-    return f"codex-security-snapshot/v1:sha256:{digest.hexdigest()}"
+    return f"codex-bugs-snapshot/v1:sha256:{digest.hexdigest()}"
 
 
 def git_directory_snapshot_paths(target: Path) -> list[Path] | None:
@@ -322,7 +336,9 @@ def directory_content_digest(target: Path, *, excluded: tuple[Path, ...] = ()) -
             raise SystemExit(f"Could not read local file: {relative_path}") from exc
         raw_path = os.fsencode(relative_path.as_posix())
         update_digest_field(digest, b"path", raw_path)
-        update_digest_field(digest, b"mode", str(stat.S_IMODE(metadata.st_mode)).encode())
+        update_digest_field(
+            digest, b"mode", str(stat.S_IMODE(metadata.st_mode)).encode()
+        )
         if stat.S_ISLNK(metadata.st_mode):
             update_digest_field(digest, b"kind", b"symlink")
             update_digest_field(digest, b"content", os.fsencode(os.readlink(path)))
@@ -343,7 +359,7 @@ def directory_content_digest(target: Path, *, excluded: tuple[Path, ...] = ()) -
             update_digest_field(digest, b"content-sha256", content_digest.digest())
         else:
             raise SystemExit(f"Unsupported local file type: {relative_path}")
-    return f"codex-security-snapshot/v1:sha256:{digest.hexdigest()}"
+    return f"codex-bugs-snapshot/v1:sha256:{digest.hexdigest()}"
 
 
 def directory_snapshot_regular_file_count(target: Path) -> int:
@@ -355,13 +371,17 @@ def directory_snapshot_regular_file_count(target: Path) -> int:
         try:
             metadata = path.lstat()
         except OSError as exc:
-            raise SystemExit(f"Could not inspect local file: {path.relative_to(target)}") from exc
+            raise SystemExit(
+                f"Could not inspect local file: {path.relative_to(target)}"
+            ) from exc
         if stat.S_ISREG(metadata.st_mode):
             count += 1
     return count
 
 
-def copy_directory_excluding(source: Path, destination: Path, excluded: tuple[Path, ...]) -> None:
+def copy_directory_excluding(
+    source: Path, destination: Path, excluded: tuple[Path, ...]
+) -> None:
     excluded_relative = []
     for path in excluded:
         try:
@@ -380,7 +400,9 @@ def copy_directory_excluding(source: Path, destination: Path, excluded: tuple[Pa
     shutil.copytree(source, destination, symlinks=True, ignore=ignored)
 
 
-def copy_git_worktree_files(source: Path, destination: Path, excluded: tuple[Path, ...]) -> Path:
+def copy_git_worktree_files(
+    source: Path, destination: Path, excluded: tuple[Path, ...]
+) -> Path:
     repository, pathspec = git_worktree_context(source)
     listed = git_bytes(
         repository,
@@ -434,7 +456,9 @@ def git_target_metadata(target: Path) -> dict[str, Any]:
     is_git = git_output(target, "rev-parse", "--git-dir") is not None
     is_worktree = git_output(target, "rev-parse", "--is-inside-work-tree") == "true"
     revision = git_output(target, "rev-parse", "--verify", "HEAD")
-    repository_root = git_output(target, "rev-parse", "--show-toplevel") if is_worktree else None
+    repository_root = (
+        git_output(target, "rev-parse", "--show-toplevel") if is_worktree else None
+    )
     supported = (
         is_git
         and is_worktree
@@ -451,11 +475,15 @@ def git_target_metadata(target: Path) -> dict[str, Any]:
     if not is_git:
         return metadata
     branch = git_output(target, "symbolic-ref", "--quiet", "--short", "HEAD")
-    metadata.update({"branch": branch, "detachedHead": revision is not None and branch is None})
+    metadata.update(
+        {"branch": branch, "detachedHead": revision is not None and branch is None}
+    )
     if revision is not None:
         metadata.update(
             {
-                "commitSubject": git_output(target, "show", "-s", "--format=%s", "HEAD"),
+                "commitSubject": git_output(
+                    target, "show", "-s", "--format=%s", "HEAD"
+                ),
                 "revision": revision,
                 "shortRevision": revision[:7],
             }
@@ -509,12 +537,17 @@ def require_scan_target_identity(scan: sqlite3.Row) -> Path:
 def require_git_worktree_head(target: Path) -> str:
     metadata = git_target_metadata(target)
     if not metadata["isGit"] or not metadata["isWorktree"] or not metadata["hasHead"]:
-        raise SystemExit("Review changes requires a non-bare Git worktree with a resolvable HEAD.")
+        raise SystemExit(
+            "Review changes requires a non-bare Git worktree with a resolvable HEAD."
+        )
     return str(metadata["revision"])
 
 
 def scan_target_warning(scan: sqlite3.Row) -> str | None:
-    if scan["diff_target_kind"] != "working_tree" and not scan["target_snapshot_digest"]:
+    if (
+        scan["diff_target_kind"] != "working_tree"
+        and not scan["target_snapshot_digest"]
+    ):
         return None
     try:
         target = require_scan_target_identity(scan)
@@ -534,14 +567,18 @@ def scan_target_warning(scan: sqlite3.Row) -> str | None:
                 "results were saved for the original revision."
             )
         working_tree = scan["diff_target_kind"] == "working_tree"
-        expected_head = scan["diff_head_revision"] if working_tree else scan["target_revision"]
+        expected_head = (
+            scan["diff_head_revision"] if working_tree else scan["target_revision"]
+        )
         if require_git_worktree_head(target) != expected_head:
             return (
                 "Repository HEAD changed while the scan was running; "
                 "results were saved for the original revision."
             )
         expected_digest = (
-            scan["diff_content_digest"] if working_tree else scan["target_snapshot_digest"]
+            scan["diff_content_digest"]
+            if working_tree
+            else scan["target_snapshot_digest"]
         )
         if worktree_content_digest(target) != expected_digest:
             return (

@@ -1,4 +1,4 @@
-"""Command-line argument parsing for the Codex Security workbench."""
+"""Command-line argument parsing for the Codex Bugs workbench."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from workbench_constants import (
     DIFF_TARGET_KINDS,
     EXPORT_FORMATS,
     FINDING_CLOSE_REASONS,
-    FINDING_SEVERITIES,
+    FINDING_PRIORITIES,
     FINDING_STATUSES,
     FINDINGS_PAGE_MAX,
     MODES,
@@ -85,7 +85,9 @@ def parse_args(description: str) -> argparse.Namespace:
     set_diff_target.add_argument("--workspace-id", required=True)
     set_diff_target.add_argument("--request-id", required=True)
     set_diff_target.add_argument("--target-summary", required=True)
-    set_diff_target.add_argument("--diff-target-kind", choices=DIFF_TARGET_KINDS, required=True)
+    set_diff_target.add_argument(
+        "--diff-target-kind", choices=DIFF_TARGET_KINDS, required=True
+    )
     set_diff_target.add_argument("--diff-base-revision")
     set_diff_target.add_argument("--diff-head-revision")
     set_diff_target.add_argument("--diff-content-digest")
@@ -105,7 +107,9 @@ def parse_args(description: str) -> argparse.Namespace:
     set_capability_preflight = subparsers.add_parser("set-capability-preflight")
     set_capability_preflight.add_argument("--workspace-id", required=True)
     set_capability_preflight.add_argument("--checked-target-path", required=True)
-    set_capability_preflight.add_argument("--checked-mode", choices=MODES, required=True)
+    set_capability_preflight.add_argument(
+        "--checked-mode", choices=MODES, required=True
+    )
     set_preflight = set_capability_preflight.add_mutually_exclusive_group(required=True)
     set_preflight.add_argument("--capability-preflight-json")
     set_preflight.add_argument("--capability-preflight-json-file", type=Path)
@@ -121,7 +125,9 @@ def parse_args(description: str) -> argparse.Namespace:
     start_prompt_only_scan.add_argument("--thread-id", required=True)
     start_prompt_only_scan.add_argument("--target-path", required=True)
     start_prompt_only_scan.add_argument("--scope", required=True)
-    start_prompt_only_scan.add_argument("--mode", choices=("diff", "standard"), required=True)
+    start_prompt_only_scan.add_argument(
+        "--mode", choices=("diff", "standard"), required=True
+    )
     start_prompt_only_scan.add_argument("--target-summary")
     start_prompt_only_scan.add_argument("--user-context")
     start_prompt_only_scan.add_argument("--diff-target-kind", choices=DIFF_TARGET_KINDS)
@@ -142,7 +148,9 @@ def parse_args(description: str) -> argparse.Namespace:
     list_scans = subparsers.add_parser("list-scans")
     list_scans.add_argument("--query")
     list_scans.add_argument("--target-id")
-    list_scans.add_argument("--status", choices=("running", "complete", "failed", "canceled"))
+    list_scans.add_argument(
+        "--status", choices=("running", "complete", "failed", "canceled")
+    )
     list_scans.add_argument("--mode", choices=MODES)
     list_scans.add_argument("--repository")
     list_scans.add_argument("--scan-root")
@@ -177,22 +185,26 @@ def parse_args(description: str) -> argparse.Namespace:
 
     list_global_findings = subparsers.add_parser("list-global-findings")
     list_global_findings.add_argument("--query")
-    list_global_findings.add_argument("--severity", choices=FINDING_SEVERITIES)
+    list_global_findings.add_argument("--priority", choices=FINDING_PRIORITIES)
     list_global_findings.add_argument("--status", choices=FINDING_STATUSES)
     list_global_findings.add_argument("--target-id")
     list_global_findings.add_argument("--offset", type=non_negative_int, default=0)
-    list_global_findings.add_argument("--limit", type=positive_int, default=FINDINGS_PAGE_MAX)
+    list_global_findings.add_argument(
+        "--limit", type=positive_int, default=FINDINGS_PAGE_MAX
+    )
     list_repositories = subparsers.add_parser("list-repositories")
     list_repositories.add_argument("--query")
     list_repositories.add_argument("--target-id")
-    list_repositories.add_argument("--status", choices=("scanned", "not_scanned", "open_findings"))
+    list_repositories.add_argument(
+        "--status", choices=("scanned", "not_scanned", "open_findings")
+    )
     list_repositories.add_argument("--offset", type=non_negative_int, default=0)
     list_repositories.add_argument("--limit", type=positive_int)
 
     list_findings = subparsers.add_parser("list-findings")
     list_findings.add_argument("--scan-id", required=True)
     list_findings.add_argument("--query")
-    list_findings.add_argument("--severity", choices=FINDING_SEVERITIES)
+    list_findings.add_argument("--priority", choices=FINDING_PRIORITIES)
     list_findings.add_argument("--status", choices=FINDING_STATUSES)
     list_findings.add_argument("--offset", type=non_negative_int, default=0)
     list_findings.add_argument("--limit", type=positive_int, default=FINDINGS_PAGE_MAX)
@@ -239,7 +251,9 @@ def parse_args(description: str) -> argparse.Namespace:
     release_handoff_delivery.add_argument("--scan-id", required=True)
     release_handoff_delivery.add_argument("--claim-token", required=True)
 
-    attach_scan_continuation_thread = subparsers.add_parser("attach-scan-continuation-thread")
+    attach_scan_continuation_thread = subparsers.add_parser(
+        "attach-scan-continuation-thread"
+    )
     attach_scan_continuation_thread.add_argument("--scan-id", required=True)
     attach_scan_continuation_thread.add_argument("--claim-token", required=True)
     attach_scan_continuation_thread.add_argument("--thread-id", required=True)
@@ -255,7 +269,9 @@ def parse_args(description: str) -> argparse.Namespace:
     request_finding_remediation.add_argument("--request-id", required=True)
     request_finding_remediation.add_argument("--action-token", required=True)
 
-    request_finding_remediation_action = subparsers.add_parser("request-finding-remediation-action")
+    request_finding_remediation_action = subparsers.add_parser(
+        "request-finding-remediation-action"
+    )
     request_finding_remediation_action.add_argument("--occurrence-id", required=True)
     request_finding_remediation_action.add_argument("--request-id", required=True)
     request_finding_remediation_action.add_argument(
@@ -266,17 +282,23 @@ def parse_args(description: str) -> argparse.Namespace:
     )
     request_finding_remediation_action.add_argument("--action-token", required=True)
 
-    claim_finding_remediation_resend = subparsers.add_parser("claim-finding-remediation-resend")
+    claim_finding_remediation_resend = subparsers.add_parser(
+        "claim-finding-remediation-resend"
+    )
     claim_finding_remediation_resend.add_argument("--occurrence-id", required=True)
     claim_finding_remediation_resend.add_argument("--request-id", required=True)
     claim_finding_remediation_resend.add_argument("--action-token", required=True)
 
-    mark_finding_remediation_delivered = subparsers.add_parser("mark-finding-remediation-delivered")
+    mark_finding_remediation_delivered = subparsers.add_parser(
+        "mark-finding-remediation-delivered"
+    )
     mark_finding_remediation_delivered.add_argument("--occurrence-id", required=True)
     mark_finding_remediation_delivered.add_argument("--request-id", required=True)
     mark_finding_remediation_delivered.add_argument("--action-token", required=True)
 
-    release_finding_remediation_claim = subparsers.add_parser("release-finding-remediation-claim")
+    release_finding_remediation_claim = subparsers.add_parser(
+        "release-finding-remediation-claim"
+    )
     release_finding_remediation_claim.add_argument("--occurrence-id", required=True)
     release_finding_remediation_claim.add_argument("--request-id", required=True)
     release_finding_remediation_claim.add_argument("--action-token", required=True)
@@ -287,7 +309,9 @@ def parse_args(description: str) -> argparse.Namespace:
     set_finding_remediation.add_argument("--occurrence-id", required=True)
     set_finding_remediation.add_argument("--request-id", required=True)
     set_finding_remediation.add_argument("--action-token", required=True)
-    set_finding_remediation.add_argument("--expected-version", type=positive_int, required=True)
+    set_finding_remediation.add_argument(
+        "--expected-version", type=positive_int, required=True
+    )
     set_finding_remediation.add_argument(
         "--state", choices=REMEDIATION_UPDATE_STATES, required=True
     )

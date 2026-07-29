@@ -10,11 +10,11 @@ import type {
 } from "../src/index.js";
 
 const manifest = {
-  documentType: "codex-security.scan-manifest",
+  documentType: "codex-bugs.scan-manifest",
   schemaVersion: "1.0",
   scan: {
     id: "scan",
-    producer: { name: "codex-security-plugin", version: "0.1.14" },
+    producer: { name: "codex-bugs-plugin", version: "0.1.14" },
     status: "completed",
     startedAt: "2026-01-01T00:00:00Z",
     completedAt: "2026-01-01T00:00:01Z",
@@ -28,14 +28,14 @@ const manifest = {
 } satisfies ScanManifest;
 
 const findings = {
-  documentType: "codex-security.findings",
+  documentType: "codex-bugs.findings",
   schemaVersion: "1.0",
   scanId: "scan",
   findings: [],
 } satisfies FindingsDocument;
 
 const coverage = {
-  documentType: "codex-security.coverage",
+  documentType: "codex-bugs.coverage",
   schemaVersion: "1.0",
   scanId: "scan",
   mode: "repository",

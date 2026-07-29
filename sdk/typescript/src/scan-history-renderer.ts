@@ -22,12 +22,11 @@ const STATUS_STYLES: Record<string, { color: number; icon: string }> = {
   unknown: { color: 35, icon: "?" },
 };
 
-const SEVERITY_COLORS: Record<string, number> = {
-  CRITICAL: 31,
-  HIGH: 31,
-  MEDIUM: 33,
-  LOW: 36,
-  INFORMATIONAL: 37,
+const PRIORITY_COLORS: Record<string, number> = {
+  P0: 31,
+  P1: 31,
+  P2: 33,
+  P3: 36,
 };
 
 const KNOWN_SINCE_DATE = new Intl.DateTimeFormat("en-US", {
@@ -43,10 +42,10 @@ function clean(value: unknown): string {
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ");
 }
 
-function findingSeverity(finding: JsonObject): string {
-  const severity = finding["severity"];
+function findingPriority(finding: JsonObject): string {
+  const priority = finding["priority"];
   return clean(
-    typeof severity === "string" ? severity : (severity as JsonObject)["level"],
+    typeof priority === "string" ? priority : (priority as JsonObject)["level"],
   ).toUpperCase();
 }
 
@@ -70,7 +69,7 @@ export function renderScanHistory(
   };
   const lines = [
     "",
-    `  ${accent("◆")} ${strong("CODEX SECURITY")}  ${accent("/")}  ${strong(labels[command])}`,
+    `  ${accent("◆")} ${strong("CODEX BUGS")}  ${accent("/")}  ${strong(labels[command])}`,
     `  ${accent("━".repeat(width - 4))}`,
   ];
 
@@ -93,9 +92,9 @@ export function renderScanHistory(
   };
 
   const finding = (entry: JsonObject, includeReason = true): void => {
-    const severity = findingSeverity(entry);
+    const priority = findingPriority(entry);
     const title = clean(entry["title"]);
-    const badge = paint(severity.padEnd(8), SEVERITY_COLORS[severity] ?? 37);
+    const badge = paint(priority.padEnd(8), PRIORITY_COLORS[priority] ?? 37);
     wrap(title, 14, `    ${badge}  `);
     const before = entry["beforeOccurrenceIds"] as string[] | undefined;
     const after = entry["afterOccurrenceIds"] as string[] | undefined;
@@ -226,16 +225,16 @@ export function renderScanHistory(
         `  ${strong("PARENT SCAN")}  ${clean(result["parentScanId"]).slice(0, 8)}`,
       );
     }
-    const summary = result["severityCounts"] as JsonObject | undefined;
+    const summary = result["priorityCounts"] as JsonObject | undefined;
     if (summary) {
       lines.push(
         `  ${Object.entries(summary)
           .filter(([, count]) => count)
-          .map(([severity, count]) => {
-            const label = severity.toUpperCase();
+          .map(([priority, count]) => {
+            const label = priority.toUpperCase();
             return paint(
               `${clean(count)} ${label}`,
-              SEVERITY_COLORS[label] ?? 37,
+              PRIORITY_COLORS[label] ?? 37,
             );
           })
           .join(`  ${accent("·")}  `)}`,
@@ -372,8 +371,8 @@ export function renderScanHistory(
       if (group.length === 0) continue;
       group.sort(
         (first, second) =>
-          Object.keys(SEVERITY_COLORS).indexOf(findingSeverity(first)) -
-          Object.keys(SEVERITY_COLORS).indexOf(findingSeverity(second)),
+          Object.keys(PRIORITY_COLORS).indexOf(findingPriority(first)) -
+          Object.keys(PRIORITY_COLORS).indexOf(findingPriority(second)),
       );
       const style = STATUS_STYLES[status]!;
       const title = `${style.icon} ${status[0]!.toUpperCase()}${status.slice(1).replaceAll("_", " ")}`;

@@ -1,15 +1,16 @@
-"""Scan history projection for the native Codex Security workbench."""
+"""Scan history projection for the native Codex Bugs workbench."""
 
 import argparse
 import fnmatch
 import json
 import os
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlsplit
 
-from report_projection import SEVERITY_ORDER
+from report_projection import PRIORITY_ORDER
 from workbench_constants import FINDINGS_PAGE_MAX
 from workbench_target import git_output
 
@@ -28,7 +29,9 @@ def _same_repository(
         before_target, "rev-parse", "--path-format=absolute", "--git-common-dir"
     )
     after_git_dir = (
-        git_output(after_target, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        git_output(
+            after_target, "rev-parse", "--path-format=absolute", "--git-common-dir"
+        )
         if after_identity is None
         else after_identity[0]
     )
@@ -40,7 +43,9 @@ def _same_repository(
         return True
     before_origin = _repository_origin(before_target)
     return before_origin is not None and before_origin == (
-        _repository_origin(after_target) if after_identity is None else after_identity[1]
+        _repository_origin(after_target)
+        if after_identity is None
+        else after_identity[1]
     )
 
 
@@ -140,7 +145,9 @@ def list_scans(
             (str(repository), str(repository)),
         ).fetchone()
         requested_identity = (
-            git_output(repository, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+            git_output(
+                repository, "rev-parse", "--path-format=absolute", "--git-common-dir"
+            ),
             _repository_origin(repository),
         )
         related_target_ids = [
@@ -148,7 +155,9 @@ def list_scans(
             for target in connection.execute(
                 "SELECT id AS target_id, current_path AS target_path FROM security_targets"
             )
-            if _same_repository(target, requested_repository, after_identity=requested_identity)
+            if _same_repository(
+                target, requested_repository, after_identity=requested_identity
+            )
         ]
         repository_clauses = ["scans.target_path = ?"]
         values.append(str(repository))
@@ -186,7 +195,9 @@ def list_scans(
             values.extend((query, query, query, query))
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     paginated = args is not None and (args.limit is not None or args.offset != 0)
-    limit = min(args.limit or FINDINGS_PAGE_MAX, FINDINGS_PAGE_MAX) if paginated else None
+    limit = (
+        min(args.limit or FINDINGS_PAGE_MAX, FINDINGS_PAGE_MAX) if paginated else None
+    )
     pagination = "LIMIT ? OFFSET ?" if paginated else ""
     if limit is not None:
         values.extend((limit + 1, args.offset))
@@ -287,7 +298,8 @@ def list_unmatched_scan_pairs(
         for scan in connection.execute(
             "SELECT * FROM scans WHERE status = 'complete' ORDER BY started_at, id"
         )
-        if Path(scan["target_path"]).resolve() == repository or _same_repository(scan, requested)
+        if Path(scan["target_path"]).resolve() == repository
+        or _same_repository(scan, requested)
     ]
 
     available = []
@@ -300,7 +312,9 @@ def list_unmatched_scan_pairs(
 
     saved_pairs = {
         (row["before_scan_id"], row["after_scan_id"])
-        for row in connection.execute("SELECT before_scan_id, after_scan_id FROM scan_comparisons")
+        for row in connection.execute(
+            "SELECT before_scan_id, after_scan_id FROM scan_comparisons"
+        )
     }
     batches = []
     skipped = 0
@@ -321,7 +335,8 @@ def list_unmatched_scan_pairs(
         batches.append(
             {
                 "afterFindings": [
-                    _matching_input(row) for row in _scan_findings(connection, after["id"]).values()
+                    _matching_input(row)
+                    for row in _scan_findings(connection, after["id"]).values()
                 ],
                 "afterScanId": after["id"],
                 "beforeScans": [
@@ -351,7 +366,8 @@ def compare_scans(
     *,
     require_scan: Callable[[sqlite3.Connection, str], sqlite3.Row],
     read_coverage: Callable[[sqlite3.Row], dict[str, Any]],
-    backfill_finding_details: Callable[[sqlite3.Connection, sqlite3.Row], None] | None = None,
+    backfill_finding_details: Callable[[sqlite3.Connection, sqlite3.Row], None]
+    | None = None,
     include_matching_inputs: bool = False,
     require_matches: bool = False,
 ) -> dict[str, Any]:
@@ -362,7 +378,9 @@ def compare_scans(
     if before["status"] != "complete" or after["status"] != "complete":
         raise SystemExit("Only completed scans can be compared.")
     if not _same_repository(before, after):
-        raise SystemExit("Semantic scan comparisons require the same repository target.")
+        raise SystemExit(
+            "Semantic scan comparisons require the same repository target."
+        )
     cached = connection.execute(
         "SELECT result_json FROM scan_comparisons WHERE before_scan_id = ? AND after_scan_id = ?",
         (before["id"], after["id"]),
@@ -375,10 +393,10 @@ def compare_scans(
         if reversed_comparison is not None:
             raise SystemExit(
                 "These scans are in the wrong order. Run "
-                f"'codex-security scans compare {after['id']} {before['id']}'."
+                f"'codex-bugs scans compare {after['id']} {before['id']}'."
             )
         raise SystemExit(
-            "No saved matches for these scans. Run 'codex-security scans match BEFORE AFTER' first."
+            "No saved matches for these scans. Run 'codex-bugs scans match BEFORE AFTER' first."
         )
     if include_matching_inputs and backfill_finding_details is not None:
         backfill_finding_details(connection, before)
@@ -399,12 +417,14 @@ def compare_scans(
         else {}
     )
     findings: list[dict[str, Any]] = []
-    summary = {status: 0 for status in ("new", "persisting", "resolved", "reopened", "unknown")}
+    summary = {
+        status: 0 for status in ("new", "persisting", "resolved", "reopened", "unknown")
+    }
 
     for previous_rows, current_rows, match_reason in groups:
         previous = previous_rows[0] if previous_rows else None
         current = (
-            min(current_rows, key=lambda row: SEVERITY_ORDER[row["severity"]])
+            min(current_rows, key=lambda row: PRIORITY_ORDER[row["priority"]])
             if current_rows
             else None
         )
@@ -414,11 +434,13 @@ def compare_scans(
         item = {
             "findingId": selected["finding_id"],
             "path": selected["relative_path"],
-            "severity": selected["severity"],
+            "priority": selected["priority"],
             "title": selected["title"],
         }
         if previous is None:
-            uncertain_reason = uncertain.get(("after", current["id"])) if current else None
+            uncertain_reason = (
+                uncertain.get(("after", current["id"])) if current else None
+            )
             if uncertain_reason is None:
                 status = "new"
             else:
@@ -428,7 +450,8 @@ def compare_scans(
             status = (
                 "reopened"
                 if any(
-                    row["triage_status"] == "closed" and row["close_reason"] == "already_fixed"
+                    row["triage_status"] == "closed"
+                    and row["close_reason"] == "already_fixed"
                     for row in previous_rows
                 )
                 and any(row["triage_status"] == "open" for row in current_rows)
@@ -436,7 +459,9 @@ def compare_scans(
             )
             if match_reason is not None:
                 item["matchReason"] = match_reason
-        elif (uncertain_reason := uncertain.get(("before", previous["id"]))) is not None:
+        elif (
+            uncertain_reason := uncertain.get(("before", previous["id"]))
+        ) is not None:
             status = "unknown"
             item["reason"] = uncertain_reason
         elif not comparable:
@@ -449,7 +474,9 @@ def compare_scans(
             coverage=after_coverage,
         ):
             status = "unknown"
-            item["reason"] = "The affected path was excluded or outside the later scope."
+            item["reason"] = (
+                "The affected path was excluded or outside the later scope."
+            )
         else:
             status = "resolved"
         if len(previous_rows) == 1:
@@ -502,18 +529,28 @@ def save_scan_comparison(
     if before["status"] != "complete" or after["status"] != "complete":
         raise SystemExit("Only completed scans can be compared.")
     if not _same_repository(before, after):
-        raise SystemExit("Semantic scan comparisons require the same repository target.")
+        raise SystemExit(
+            "Semantic scan comparisons require the same repository target."
+        )
     read_coverage(after)
     before_findings = _scan_findings(connection, before["id"])
     after_findings = _scan_findings(connection, after["id"])
     try:
         payload = json.loads(args.matches_json)
     except (TypeError, ValueError) as exc:
-        raise SystemExit("Scan comparison matches must be a valid JSON object.") from exc
+        raise SystemExit(
+            "Scan comparison matches must be a valid JSON object."
+        ) from exc
     if not isinstance(payload, dict) or set(payload) != {"matches", "uncertain"}:
-        raise SystemExit("Scan comparison matches must contain matches and uncertain arrays.")
-    if not isinstance(payload["matches"], list) or not isinstance(payload["uncertain"], list):
-        raise SystemExit("Scan comparison matches must contain matches and uncertain arrays.")
+        raise SystemExit(
+            "Scan comparison matches must contain matches and uncertain arrays."
+        )
+    if not isinstance(payload["matches"], list) or not isinstance(
+        payload["uncertain"], list
+    ):
+        raise SystemExit(
+            "Scan comparison matches must contain matches and uncertain arrays."
+        )
     allowed = {
         "before": {row["id"] for row in before_findings.values()},
         "after": {row["id"] for row in after_findings.values()},
@@ -529,7 +566,9 @@ def save_scan_comparison(
                 or not unique.issubset(allowed[side])
                 or not consumed[side].isdisjoint(unique)
             ):
-                raise SystemExit("Scan comparison matches must identify distinct scan findings.")
+                raise SystemExit(
+                    "Scan comparison matches must identify distinct scan findings."
+                )
             consumed[side].update(unique)
     uncertain_pairs = set()
     for match in payload["uncertain"]:
@@ -539,7 +578,9 @@ def save_scan_comparison(
             or pair[1] not in allowed["after"] - consumed["after"]
             or pair in uncertain_pairs
         ):
-            raise SystemExit("Uncertain scan comparison matches must identify distinct findings.")
+            raise SystemExit(
+                "Uncertain scan comparison matches must identify distinct findings."
+            )
         uncertain_pairs.add(pair)
     timestamp = now()
     with connection:
@@ -575,7 +616,9 @@ def save_scan_comparison(
                 for current in match["afterOccurrenceIds"]
             ),
         )
-    return compare_scans(connection, args, require_scan=require_scan, read_coverage=read_coverage)
+    return compare_scans(
+        connection, args, require_scan=require_scan, read_coverage=read_coverage
+    )
 
 
 def finding_matches(
@@ -663,10 +706,14 @@ def _finding_groups(
         consumed["after"].update(match["afterOccurrenceIds"])
         result.append((previous, current, match["reason"]))
     result.extend(
-        ([row], [], None) for key, row in rows["before"].items() if key not in consumed["before"]
+        ([row], [], None)
+        for key, row in rows["before"].items()
+        if key not in consumed["before"]
     )
     result.extend(
-        ([], [row], None) for key, row in rows["after"].items() if key not in consumed["after"]
+        ([], [row], None)
+        for key, row in rows["after"].items()
+        if key not in consumed["after"]
     )
     return sorted(
         result,
@@ -684,7 +731,7 @@ def _matching_input(row: sqlite3.Row) -> dict[str, Any]:
         "findingId": row["finding_id"],
         "occurrenceId": row["id"],
         "remediation": row["remediation"],
-        "severity": {"level": row["severity"], **finding.get("severity", {})},
+        "priority": {"level": row["priority"], **finding.get("priority", {})},
         "summary": row["summary"],
         "title": row["title"],
     }
@@ -697,11 +744,11 @@ def finding_occurrence_rows(
     offset: int,
     limit: int,
     query: str | None = None,
-    severity: str | None = None,
+    priority: str | None = None,
     status: str | None = None,
 ) -> list[sqlite3.Row]:
     conditions, values = finding_occurrence_conditions(
-        scan_id, query=query, severity=severity, status=status
+        scan_id, query=query, priority=priority, status=status
     )
     return connection.execute(
         f"""
@@ -710,7 +757,7 @@ def finding_occurrence_rows(
             occurrences.finding_id,
             occurrences.title,
             occurrences.summary,
-            occurrences.severity,
+            occurrences.priority,
             occurrences.confidence,
             occurrences.remediation,
             occurrences.details_json,
@@ -719,13 +766,12 @@ def finding_occurrence_rows(
         LEFT JOIN finding_triage AS triage ON triage.occurrence_id = occurrences.id
         WHERE {conditions}
         ORDER BY
-            CASE occurrences.severity
-                WHEN 'critical' THEN 0
-                WHEN 'high' THEN 1
-                WHEN 'medium' THEN 2
-                WHEN 'low' THEN 3
-                WHEN 'informational' THEN 4
-                ELSE 5
+            CASE occurrences.priority
+                WHEN 'p0' THEN 0
+                WHEN 'p1' THEN 1
+                WHEN 'p2' THEN 2
+                WHEN 'p3' THEN 3
+                ELSE 4
             END,
             occurrences.created_at,
             occurrences.id
@@ -739,14 +785,14 @@ def finding_occurrence_conditions(
     scan_id: str,
     *,
     query: str | None,
-    severity: str | None,
+    priority: str | None,
     status: str | None,
 ) -> tuple[str, list[str]]:
     conditions = ["occurrences.scan_id = ?"]
     values = [scan_id]
-    if severity is not None:
-        conditions.append("occurrences.severity = ?")
-        values.append(severity)
+    if priority is not None:
+        conditions.append("occurrences.priority = ?")
+        values.append(priority)
     if status is not None:
         conditions.append("COALESCE(triage.status, 'open') = ?")
         values.append(status)
@@ -765,7 +811,9 @@ def finding_occurrence_conditions(
     return " AND ".join(conditions), values
 
 
-def _scan_findings(connection: sqlite3.Connection, scan_id: str) -> dict[str, sqlite3.Row]:
+def _scan_findings(
+    connection: sqlite3.Connection, scan_id: str
+) -> dict[str, sqlite3.Row]:
     rows = connection.execute(
         """
         SELECT occurrences.*,
@@ -774,7 +822,7 @@ def _scan_findings(connection: sqlite3.Connection, scan_id: str) -> dict[str, sq
                 SELECT locations.relative_path
                 FROM finding_locations AS locations
                 WHERE locations.occurrence_id = occurrences.id
-                ORDER BY CASE WHEN locations.role = 'root_control' THEN 0 ELSE 1 END,
+                ORDER BY CASE WHEN locations.role = 'root_cause' THEN 0 ELSE 1 END,
                     locations.sort_order
                 LIMIT 1
             ) AS relative_path
@@ -815,20 +863,22 @@ def scan_covers_path(
     exclusions = coverage.get("explicitExclusions")
     if not isinstance(exclusions, list):
         return False
-    if any(
+    return not any(
         isinstance(exclusion, dict)
         and isinstance(exclusion.get("pattern"), str)
         and _path_matches(path, exclusion["pattern"])
         for exclusion in exclusions
-    ):
-        return False
-    return True
+    )
 
 
 def _path_within(path: str, scope: str) -> bool:
     candidate = PurePosixPath(path)
     parent = PurePosixPath(scope)
-    return parent == PurePosixPath(".") or candidate == parent or parent in candidate.parents
+    return (
+        parent == PurePosixPath(".")
+        or candidate == parent
+        or parent in candidate.parents
+    )
 
 
 def _path_matches(path: str, pattern: str) -> bool:

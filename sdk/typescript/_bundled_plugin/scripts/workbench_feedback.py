@@ -1,4 +1,4 @@
-"""Load reviewed false-positive feedback for a security scan."""
+"""Load reviewed false-positive feedback for a Codex Bugs scan."""
 
 from __future__ import annotations
 
@@ -17,7 +17,9 @@ from workbench_constants import (
 from workbench_validation import bounded_output_text
 
 
-def get_scan_feedback(connection: sqlite3.Connection, scan: sqlite3.Row) -> dict[str, Any]:
+def get_scan_feedback(
+    connection: sqlite3.Connection, scan: sqlite3.Row
+) -> dict[str, Any]:
     rows = connection.execute(
         """
         WITH ranked_decisions AS (
@@ -43,7 +45,7 @@ def get_scan_feedback(connection: sqlite3.Connection, scan: sqlite3.Row) -> dict
                 SELECT candidate.id
                 FROM finding_locations AS candidate
                 WHERE candidate.occurrence_id = occurrences.id
-                ORDER BY CASE WHEN candidate.role = 'root_control' THEN 0 ELSE 1 END,
+                ORDER BY CASE WHEN candidate.role = 'root_cause' THEN 0 ELSE 1 END,
                     candidate.sort_order
                 LIMIT 1
             )
@@ -69,7 +71,9 @@ def get_scan_feedback(connection: sqlite3.Connection, scan: sqlite3.Row) -> dict
         if row["identity_instance"] is not None:
             identity["instance"] = row["identity_instance"]
         location = {
-            "path": bounded_output_text(row["relative_path"], FINDING_LOCATION_PATH_BYTES),
+            "path": bounded_output_text(
+                row["relative_path"], FINDING_LOCATION_PATH_BYTES
+            ),
             "startLine": row["start_line"],
             "endLine": row["end_line"],
         }
@@ -89,7 +93,11 @@ def get_scan_feedback(connection: sqlite3.Connection, scan: sqlite3.Row) -> dict
                 "updatedAt": row["updated_at"],
             }
         )
-    return {"scanId": scan["id"], "targetId": scan["target_id"], "falsePositives": false_positives}
+    return {
+        "scanId": scan["id"],
+        "targetId": scan["target_id"],
+        "falsePositives": false_positives,
+    }
 
 
 if __name__ == "__main__":

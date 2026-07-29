@@ -1,47 +1,95 @@
 {
-  "documentType": "codex-security.findings",
+  "documentType": "codex-bugs.findings",
   "schemaVersion": "1.0",
   "scanId": "scan_example_001",
   "findings": [
     {
-      "findingId": "csf_852f90d6e1177502ff113d4a",
-      "occurrenceId": "occ_e79cb19591e696572a1c22be",
-      "ruleId": "path-traversal.archive-extraction",
+      "findingId": "bug_8052c5d1a44455f663f1ed63",
+      "occurrenceId": "occ_3823199f09e28ca3bd7d8b98",
+      "ruleId": "incorrect-result.pagination-offset",
       "identity": {
-        "anchor": "archive-entry-write-without-containment"
+        "anchor": "one-based-page-offset"
       },
       "fingerprints": {
-        "algorithm": "codex-security/v1",
-        "primary": "codex-security/v1:sha256:990a4a6a2ec18440dd47eac4d7256c0ee2c02db1b43104720cab3cbe9db706ca"
+        "algorithm": "codex-bugs/v1",
+        "primary": "codex-bugs/v1:sha256:c7fbe6679538428938b65a3dd83f1029e8d4f194973b131845de9d0055e81ddd"
       },
-      "title": "Unsafe archive extraction can escape the output directory",
-      "summary": "An attacker-controlled path reaches a filesystem write without containment validation.",
-      "severity": {
-        "level": "high",
-        "score": 8.1,
-        "scoringSystem": "CVSS:3.1"
+      "title": "One-based pagination skips the first page of results",
+      "summary": "The paginator multiplies a one-based page number by the page size, so every request starts one page too late.",
+      "priority": {
+        "level": "p2",
+        "impact": "moderate",
+        "frequency": "common",
+        "scope": "bounded",
+        "recoverability": "user_action",
+        "rationale": "Affected list requests omit one page of records, but callers can retrieve the missing records by requesting the preceding page number.",
+        "changeConditions": "Raise to p1 if the skipped records drive an irreversible decision or no workaround is available."
       },
       "confidence": {
         "level": "high",
-        "rationale": "Direct source trace reaches the filesystem write without a containment check."
+        "rationale": "A focused test reproduced the documented page-one request returning the second page of records."
       },
       "taxonomy": {
-        "category": "path-traversal",
-        "cwe": [
-          "CWE-22"
+        "category": "incorrect-result",
+        "tags": [
+          "pagination",
+          "off-by-one"
         ]
+      },
+      "behavior": {
+        "trigger": "Request page 1 with a positive page size.",
+        "preconditions": [
+          "The result set contains more records than one page.",
+          "The caller uses the documented one-based page number."
+        ],
+        "expected": "Page 1 starts at offset 0 and returns the first page of records.",
+        "actual": "Page 1 starts at offset pageSize and returns the second page of records.",
+        "consequence": "Users do not see the first page and may make decisions from an incomplete result set."
       },
       "locations": [
         {
-          "path": "src/extract.py",
-          "startLine": 41,
-          "endLine": 44,
-          "role": "sink"
+          "path": "src/pagination.ts",
+          "startLine": 27,
+          "endLine": 27,
+          "role": "root_cause"
         }
       ],
-      "remediation": "Normalize destinations and reject entries that escape the extraction root.",
-      "validation": null,
-      "attackPath": null,
+      "codeEvidence": [
+        {
+          "id": "pagination-offset",
+          "label": "One-based page used as a zero-based multiplier",
+          "path": "src/pagination.ts",
+          "startLine": 27,
+          "endLine": 27,
+          "language": "typescript",
+          "role": "root_cause",
+          "code": "const offset = page * pageSize;",
+          "explanation": "The documented page number starts at 1, but the offset calculation does not subtract 1."
+        }
+      ],
+      "rootCause": {
+        "summary": "The offset formula treats the public one-based page number as a zero-based page index.",
+        "evidenceRefs": [
+          "pagination-offset"
+        ]
+      },
+      "reproduction": {
+        "status": "reproduced",
+        "method": "Focused unit test using a two-page result set",
+        "command": "pnpm test -- pagination.test.ts",
+        "exitCode": 1,
+        "evidence": [
+          "Requesting page 1 returned records 11 through 20 instead of records 1 through 10."
+        ],
+        "counterevidence": [],
+        "proofGaps": [],
+        "artifactRefs": []
+      },
+      "remediation": "Calculate the offset as (page - 1) * pageSize after validating that page is at least 1.",
+      "regressionTests": [
+        "Page 1 starts at offset 0 and returns the first page.",
+        "Page 2 starts at offset pageSize without skipping or repeating records."
+      ],
       "provenance": {
         "source": "local_plugin"
       },

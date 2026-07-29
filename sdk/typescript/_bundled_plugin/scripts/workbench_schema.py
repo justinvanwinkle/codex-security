@@ -1,4 +1,4 @@
-"""SQLite schema history for the Codex Security workbench."""
+"""SQLite schema history for the Codex Bugs workbench."""
 
 import argparse
 import sqlite3
@@ -94,7 +94,7 @@ MIGRATIONS = (
             scan_id TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
             title TEXT NOT NULL,
             summary TEXT NOT NULL,
-            severity TEXT NOT NULL,
+            priority TEXT NOT NULL,
             confidence TEXT NOT NULL,
             remediation TEXT NOT NULL,
             created_at TEXT NOT NULL,
@@ -613,7 +613,9 @@ MIGRATIONS = (
 )
 
 
-def normalize_pre_release_migrations(connection: sqlite3.Connection, timestamp: str) -> None:
+def normalize_pre_release_migrations(
+    connection: sqlite3.Connection, timestamp: str
+) -> None:
     phase_progress_migration = connection.execute(
         "SELECT name FROM schema_migrations WHERE version = 12"
     ).fetchone()
@@ -626,7 +628,7 @@ def normalize_pre_release_migrations(connection: sqlite3.Connection, timestamp: 
         ).fetchone()
         if target_migration is not None:
             raise SystemExit(
-                "The Codex Security database has an unsupported pre-release migration history."
+                "The Codex Bugs database has an unsupported pre-release migration history."
             )
         connection.execute(
             "UPDATE schema_migrations SET version = 20 WHERE version = 12 AND name = ?",
@@ -645,7 +647,7 @@ def normalize_pre_release_migrations(connection: sqlite3.Connection, timestamp: 
         ).fetchone()
         if target_migration is not None:
             raise SystemExit(
-                "The Codex Security database has an unsupported pre-release migration history."
+                "The Codex Bugs database has an unsupported pre-release migration history."
             )
         connection.execute(
             "UPDATE schema_migrations SET version = 21 WHERE version = 13 AND name = ?",
@@ -673,7 +675,7 @@ def normalize_pre_release_migrations(connection: sqlite3.Connection, timestamp: 
     for version, name in legacy_versions.items():
         if expected.get(version) != name:
             raise SystemExit(
-                "The Codex Security database has an unsupported pre-release migration history."
+                "The Codex Bugs database has an unsupported pre-release migration history."
             )
 
     connection.execute(

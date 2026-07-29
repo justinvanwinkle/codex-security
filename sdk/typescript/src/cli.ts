@@ -58,7 +58,7 @@ import {
   OutputInsideProtectedRootError,
   ScanInterruptedError,
 } from "./errors.js";
-import type { SeverityLevel } from "./models.js";
+import type { PriorityLevel } from "./models.js";
 import { runMultiscan } from "./multiscan.js";
 import type { ScanResult } from "./result.js";
 import {
@@ -111,18 +111,15 @@ type Writable = Pick<NodeJS.WriteStream, "write"> & {
   readonly columns?: number;
 };
 type SignalName = "SIGINT" | "SIGTERM";
-type FailureSeverity = Exclude<SeverityLevel, "informational">;
+type FailurePriority = PriorityLevel;
 
-const REPORTABLE_SEVERITIES: readonly FailureSeverity[] = [
-  "critical",
-  "high",
-  "medium",
-  "low",
+const REPORTABLE_PRIORITIES: readonly FailurePriority[] = [
+  "p0",
+  "p1",
+  "p2",
+  "p3",
 ];
-const DISPLAY_SEVERITIES: readonly SeverityLevel[] = [
-  ...REPORTABLE_SEVERITIES,
-  "informational",
-];
+const DISPLAY_PRIORITIES: readonly PriorityLevel[] = [...REPORTABLE_PRIORITIES];
 const MODEL_REASONING_EFFORTS = [
   "minimal",
   "low",
@@ -151,7 +148,7 @@ const VALUE_OPTIONS = new Set([
   "--plugin-path",
   "--python",
   "--codex",
-  "--fail-on-severity",
+  "--fail-on-priority",
   "--max-cost",
   "--workers",
   "--max-attempts",
@@ -199,7 +196,7 @@ interface ScanArguments {
   pythonPath?: string;
   codex: string[];
   codexOverrides?: JsonObject;
-  failOnSeverity?: FailureSeverity;
+  failOnPriority?: FailurePriority;
   maxCostUsd?: number;
   dryRun: boolean;
   parentScanId?: string;
@@ -934,8 +931,8 @@ export async function main(
             .describe(
               'Override Codex settings; e.g. model_reasoning_effort="high".',
             ),
-          failOnSeverity: z
-            .enum(REPORTABLE_SEVERITIES)
+          failOnPriority: z
+            .enum(REPORTABLE_PRIORITIES)
             .optional()
             .describe("Exit 1 for findings at or above LEVEL."),
           maxCost: z
@@ -1011,7 +1008,7 @@ export async function main(
             pluginPath: options.pluginPath,
             pythonPath: options.python,
             codex: options.codex,
-            failOnSeverity: options.failOnSeverity,
+            failOnPriority: options.failOnPriority,
             maxCostUsd: options.maxCost,
             dryRun: options.dryRun,
           },
@@ -1048,15 +1045,15 @@ export async function main(
           .describe("Git repository (default: current directory)."),
       }),
       options: z.object({
-        failOnSeverity: z
-          .enum(REPORTABLE_SEVERITIES)
-          .default("high")
+        failOnPriority: z
+          .enum(REPORTABLE_PRIORITIES)
+          .default("p1")
           .describe("Block commits for findings at or above LEVEL."),
       }),
       output: z
         .object({
           hook: z.string(),
-          failOnSeverity: z.enum(REPORTABLE_SEVERITIES),
+          failOnPriority: z.enum(REPORTABLE_PRIORITIES),
         })
         .optional(),
       async run({ args, options }) {
@@ -1079,8 +1076,8 @@ export async function main(
           ]
             .map((path) => `'${path.replaceAll("'", `'"'"'`)}'`)
             .join(" ");
-          const contents = `#!/bin/sh\nset -eu\nexec ${command} scan . --working-tree --fail-on-severity ${options.failOnSeverity}\n`;
-          const legacyContents = `#!/bin/sh\nset -eu\nexec npx --no-install codex-security scan . --working-tree --fail-on-severity ${options.failOnSeverity}\n`;
+          const contents = `#!/bin/sh\nset -eu\nexec ${command} scan . --working-tree --fail-on-priority ${options.failOnPriority}\n`;
+          const legacyContents = `#!/bin/sh\nset -eu\nexec npx --no-install codex-security scan . --working-tree --fail-on-priority ${options.failOnPriority}\n`;
           const existing = await readFile(hook, "utf8").catch(() => null);
           if (
             existing !== null &&
@@ -1097,7 +1094,7 @@ export async function main(
           }
           return {
             hook,
-            failOnSeverity: options.failOnSeverity,
+            failOnPriority: options.failOnPriority,
           };
         } catch (error) {
           errorOutput.write(`codex-security: ${cliErrorMessage(error)}\n`);
@@ -1649,14 +1646,14 @@ function scanArgumentsFromRecipe(
       "The saved scan recipe has an invalid Git head.",
     );
   }
-  const threshold = recipe["failOnSeverity"];
+  const threshold = recipe["failOnPriority"];
   if (
     threshold !== undefined &&
     (typeof threshold !== "string" ||
-      !REPORTABLE_SEVERITIES.includes(threshold as FailureSeverity))
+      !REPORTABLE_PRIORITIES.includes(threshold as FailurePriority))
   ) {
     throw new CodexSecurityError(
-      "The saved scan recipe contains an invalid severity policy.",
+      "The saved scan recipe contains an invalid priority policy.",
     );
   }
   const maxCostUsd = recipe["maxCostUsd"];
@@ -1682,7 +1679,7 @@ function scanArgumentsFromRecipe(
     archiveExisting: false,
     codex: [],
     codexOverrides: config,
-    failOnSeverity: threshold as FailureSeverity | undefined,
+    failOnPriority: threshold as FailurePriority | undefined,
     maxCostUsd,
     dryRun: false,
     parentScanId,
@@ -2391,7 +2388,7 @@ async function runScan(
       archiveExisting: arguments_.archiveExisting,
       parentScanId: arguments_.parentScanId,
       expectedPluginVersion: arguments_.expectedPluginVersion,
-      failureSeverity: arguments_.failOnSeverity,
+      failurePriority: arguments_.failOnPriority,
       maxCostUsd: arguments_.maxCostUsd,
       onCost: (cost) => {
         if (arguments_.maxCostUsd === undefined) return;
@@ -2534,17 +2531,17 @@ async function runScan(
     errorOutput.write("codex-security: scan completed without a result\n");
     return { exitCode: 2, error: "Scan completed without a result." };
   }
-  const threshold = arguments_.failOnSeverity;
-  const blockingSeverities = new Set<SeverityLevel>(
+  const threshold = arguments_.failOnPriority;
+  const blockingPriorities = new Set<PriorityLevel>(
     threshold === undefined
       ? []
-      : REPORTABLE_SEVERITIES.slice(
+      : REPORTABLE_PRIORITIES.slice(
           0,
-          REPORTABLE_SEVERITIES.indexOf(threshold) + 1,
+          REPORTABLE_PRIORITIES.indexOf(threshold) + 1,
         ),
   );
-  const blockingCount = result.findings.findings.filter(({ severity }) =>
-    blockingSeverities.has(severity.level),
+  const blockingCount = result.findings.findings.filter(({ priority }) =>
+    blockingPriorities.has(priority.level),
   ).length;
   const incomplete = result.coverage.completeness !== "complete";
   progress?.stage("Scan complete");
@@ -2620,21 +2617,21 @@ function printScanSummary(
   progress: Progress | null,
   errorOutput: Writable,
 ): void {
-  const severities = new Map<SeverityLevel, number>();
+  const priorities = new Map<PriorityLevel, number>();
   for (const finding of result.findings.findings) {
-    severities.set(
-      finding.severity.level,
-      (severities.get(finding.severity.level) ?? 0) + 1,
+    priorities.set(
+      finding.priority.level,
+      (priorities.get(finding.priority.level) ?? 0) + 1,
     );
   }
-  const severitySummary = DISPLAY_SEVERITIES.map((severity) => {
-    const count = severities.get(severity);
-    return count === undefined ? null : `${count} ${severity}`;
+  const prioritySummary = DISPLAY_PRIORITIES.map((priority) => {
+    const count = priorities.get(priority);
+    return count === undefined ? null : `${count} ${priority}`;
   })
     .filter((value): value is string => value !== null)
     .join(", ");
   errorOutput.write(
-    `codex-security: Findings: ${result.findings.findings.length}${severitySummary === "" ? "" : ` (${severitySummary})`}. Coverage: ${result.coverage.completeness}.\n`,
+    `codex-security: Findings: ${result.findings.findings.length}${prioritySummary === "" ? "" : ` (${prioritySummary})`}. Coverage: ${result.coverage.completeness}.\n`,
   );
 
   const started = Date.parse(result.manifest.scan.startedAt);

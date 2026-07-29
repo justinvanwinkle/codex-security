@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""Validate the shared Codex Security final report shape."""
+"""Validate the shared Codex Bugs final report shape."""
 
 from __future__ import annotations
 
@@ -8,27 +7,45 @@ import re
 import sys
 from pathlib import Path
 
-REQUIRED_SECTIONS = ("## Scope", "## Threat Model", "## Findings")
+REQUIRED_SECTIONS = ("## Scope", "## Behavior Model", "## Confirmed Bugs")
 REQUIRED_FINDING_FIELDS = (
-    "Severity",
+    "Priority",
+    "Impact",
+    "Frequency",
+    "Scope",
+    "Recoverability",
+    "Reproduction status",
     "Confidence",
     "Confidence rationale",
     "Category",
-    "CWE",
+    "Tags",
     "Affected lines",
 )
 REQUIRED_FINDING_SUBSECTIONS = (
     "#### Summary",
-    "#### Validation",
-    "#### Dataflow",
-    "#### Reachability",
-    "#### Severity",
+    "#### Behavior",
+    "#### Reproduction",
+    "#### Root Cause",
+    "#### Consequence",
+    "#### Priority",
     "#### Remediation",
+    "#### Regression Tests",
 )
+ENUM_FIELD_VALUES = {
+    "Priority": {"p0", "p1", "p2", "p3"},
+    "Impact": {"catastrophic", "major", "moderate", "minor"},
+    "Frequency": {"common", "occasional", "rare", "unknown"},
+    "Scope": {"widespread", "bounded", "single_case"},
+    "Recoverability": {"irreversible", "operator_action", "user_action", "automatic"},
+    "Reproduction status": {"reproduced", "existing_test_failure", "static_proof"},
+    "Confidence": {"high", "medium", "low"},
+}
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 FINDING_RE = re.compile(r"^### \[(\d+)\]\s+(.+?)\s*$", re.MULTILINE)
-FIELD_ROW_RE = re.compile(r"^\|\s*((?:\\.|[^|])+?)\s*\|\s*((?:\\.|[^|])*?)\s*\|\s*$", re.MULTILINE)
+FIELD_ROW_RE = re.compile(
+    r"^\|\s*((?:\\.|[^|])+?)\s*\|\s*((?:\\.|[^|])*?)\s*\|\s*$", re.MULTILINE
+)
 
 
 def line_number(text: str, offset: int) -> int:
@@ -36,13 +53,19 @@ def line_number(text: str, offset: int) -> int:
 
 
 def top_level_headings(text: str) -> list[str]:
-    return [match.group(0) for match in HEADING_RE.finditer(text) if match.group(1) in {"#", "##"}]
+    return [
+        match.group(0)
+        for match in HEADING_RE.finditer(text)
+        if match.group(1) in {"#", "##"}
+    ]
 
 
 def validate_required_sections(text: str, errors: list[str]) -> None:
     headings = top_level_headings(text)
-    if not headings or not headings[0].startswith("# Security Review:"):
-        errors.append("line 1: report must start with '# Security Review: <repo_or_target_name>'")
+    if not headings or not headings[0].startswith("# Bug Report:"):
+        errors.append(
+            "line 1: report must start with '# Bug Report: <repo_or_target_name>'"
+        )
 
     section_positions: list[int] = []
     for section in REQUIRED_SECTIONS:
@@ -55,10 +78,14 @@ def validate_required_sections(text: str, errors: list[str]) -> None:
     if len(section_positions) == len(REQUIRED_SECTIONS) and section_positions != sorted(
         section_positions
     ):
-        errors.append("required sections must appear in order: Scope, Threat Model, Findings")
+        errors.append(
+            "required sections must appear in order: Scope, Behavior Model, Confirmed Bugs"
+        )
 
 
-def finding_body(text: str, finding: re.Match[str], next_finding: re.Match[str] | None) -> str:
+def finding_body(
+    text: str, finding: re.Match[str], next_finding: re.Match[str] | None
+) -> str:
     start = finding.end()
     end = next_finding.start() if next_finding else len(text)
     return text[start:end]
@@ -68,11 +95,18 @@ def validate_finding_metadata(body: str, line: int, errors: list[str]) -> None:
     first_subsection = body.find("\n#### ")
     metadata_region = body[: first_subsection if first_subsection != -1 else len(body)]
     fields = {
-        match.group(1).strip().rstrip(":") for match in FIELD_ROW_RE.finditer(metadata_region)
+        match.group(1).strip().rstrip(":"): match.group(2).strip()
+        for match in FIELD_ROW_RE.finditer(metadata_region)
     }
     missing = [field for field in REQUIRED_FINDING_FIELDS if field not in fields]
     if missing:
-        errors.append(f"line {line}: finding metadata table missing fields: {', '.join(missing)}")
+        errors.append(
+            f"line {line}: finding metadata table missing fields: {', '.join(missing)}"
+        )
+    for field, allowed_values in ENUM_FIELD_VALUES.items():
+        value = fields.get(field)
+        if value is not None and value not in allowed_values:
+            errors.append(f"line {line}: finding metadata has invalid {field}: {value}")
 
 
 def validate_finding_subsections(body: str, line: int, errors: list[str]) -> None:
@@ -83,15 +117,19 @@ def validate_finding_subsections(body: str, line: int, errors: list[str]) -> Non
             errors.append(f"line {line}: finding missing subsection: {subsection}")
             continue
         positions.append(match.start())
-    if len(positions) == len(REQUIRED_FINDING_SUBSECTIONS) and positions != sorted(positions):
+    if len(positions) == len(REQUIRED_FINDING_SUBSECTIONS) and positions != sorted(
+        positions
+    ):
         errors.append(f"line {line}: finding subsections are not in the required order")
 
 
 def validate_findings(text: str, errors: list[str]) -> None:
     findings = list(FINDING_RE.finditer(text))
     if not findings:
-        if not re.search(r"^###?\s+No findings\s*$", text, re.IGNORECASE | re.MULTILINE):
-            errors.append("missing finding entries or a 'No findings' section under Findings")
+        if not re.search(r"^###?\s+No bugs\s*$", text, re.IGNORECASE | re.MULTILINE):
+            errors.append(
+                "missing bug entries or a 'No bugs' section under Confirmed Bugs"
+            )
         return
 
     expected_number = 1
@@ -99,7 +137,9 @@ def validate_findings(text: str, errors: list[str]) -> None:
         number = int(finding.group(1))
         line = line_number(text, finding.start())
         if number != expected_number:
-            errors.append(f"line {line}: finding number should be {expected_number}, got {number}")
+            errors.append(
+                f"line {line}: finding number should be {expected_number}, got {number}"
+            )
         expected_number += 1
 
         body = finding_body(
@@ -117,7 +157,9 @@ def validate_report(text: str) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate the Codex Security report format.")
+    parser = argparse.ArgumentParser(
+        description="Validate the Codex Bugs report format."
+    )
     parser.add_argument("--report-md", required=True, help="Path to report.md")
     args = parser.parse_args()
 

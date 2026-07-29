@@ -1,7 +1,7 @@
 /* Generated from the plugin JSON Schemas. Run `pnpm generate:models`. */
 
 export interface ScanManifest {
-  documentType: "codex-security.scan-manifest";
+  documentType: "codex-bugs.scan-manifest";
   schemaVersion: "1.0";
   scan: {
     id: string;
@@ -36,17 +36,19 @@ export interface ScanManifest {
       limitations?: string[];
       [k: string]: unknown;
     };
-    threatModel?: {
+    behaviorModel?: {
       summary: string;
-      assets?: string[];
-      trustBoundaries?: string[];
-      attackerCapabilities?: string[];
-      securityObjectives?: string[];
-      assumptions?: string[];
+      entryPoints?: string[];
+      workflows?: string[];
+      invariants?: string[];
+      errorSemantics?: string[];
+      compatibilityRequirements?: string[];
+      environmentAssumptions?: string[];
+      openQuestions?: string[];
       [k: string]: unknown;
     };
-    hardening?: {
-      portfolioPath: "hardening/hardening.md";
+    reliability?: {
+      portfolioPath: "reliability/reliability.md";
       [k: string]: unknown;
     };
     coverageRef: "coverage.json";
@@ -66,7 +68,7 @@ export interface ScanManifest {
 }
 
 export interface FindingsDocument {
-  documentType: "codex-security.findings";
+  documentType: "codex-bugs.findings";
   schemaVersion: "1.0";
   scanId: string;
   findings: {
@@ -79,19 +81,24 @@ export interface FindingsDocument {
       [k: string]: unknown;
     };
     fingerprints: {
-      algorithm: "codex-security/v1";
+      algorithm: "codex-bugs/v1";
       primary: string;
       [k: string]: unknown;
     };
     title: string;
     summary: string;
-    severity: {
-      level: "critical" | "high" | "medium" | "low" | "informational";
-      score?: number;
-      scoringSystem?: string;
-      vector?: string;
-      rationale?: string;
-      changeConditions?: string;
+    priority: {
+      level: "p0" | "p1" | "p2" | "p3";
+      impact: "catastrophic" | "major" | "moderate" | "minor";
+      frequency: "common" | "occasional" | "rare" | "unknown";
+      scope: "widespread" | "bounded" | "single_case";
+      recoverability:
+        | "irreversible"
+        | "operator_action"
+        | "user_action"
+        | "automatic";
+      rationale: string;
+      changeConditions: string;
       [k: string]: unknown;
     };
     confidence: {
@@ -100,8 +107,32 @@ export interface FindingsDocument {
       [k: string]: unknown;
     };
     taxonomy: {
-      category: string;
-      cwe: string[];
+      category:
+        | "incorrect-result"
+        | "state-consistency"
+        | "data-loss-or-corruption"
+        | "crash"
+        | "hang-or-deadlock"
+        | "concurrency"
+        | "resource-leak"
+        | "performance"
+        | "error-handling"
+        | "compatibility"
+        | "configuration"
+        | "serialization-or-parsing"
+        | "boundary-condition"
+        | "lifecycle"
+        | "integration-contract";
+      tags: string[];
+      cwe?: string[];
+      [k: string]: unknown;
+    };
+    behavior: {
+      trigger: string;
+      preconditions: string[];
+      expected: string;
+      actual: string;
+      consequence: string;
       [k: string]: unknown;
     };
     /**
@@ -111,7 +142,15 @@ export interface FindingsDocument {
       path: string;
       startLine: number;
       endLine?: number;
-      role?: string;
+      role?:
+        | "trigger"
+        | "contract"
+        | "entrypoint"
+        | "root_cause"
+        | "faulty_operation"
+        | "consequence"
+        | "concrete_implementation"
+        | "evidence";
       [k: string]: unknown;
     }[];
     writeup?: {
@@ -130,7 +169,7 @@ export interface FindingsDocument {
       explanation: string;
       [k: string]: unknown;
     }[];
-    rootCause?:
+    rootCause:
       | {
           summary: string;
           evidenceRefs?: string[];
@@ -140,13 +179,24 @@ export interface FindingsDocument {
         }
       | string;
     remediation: string;
-    validation?: {
+    reproduction: {
+      status: "reproduced" | "existing_test_failure" | "static_proof";
+      method: string;
+      command?: string;
+      exitCode?: number;
+      /**
+       * @minItems 1
+       */
+      evidence: string[];
+      counterevidence: string[];
+      proofGaps: string[];
+      artifactRefs: string[];
       [k: string]: unknown;
-    } | null;
-    attackPath?: {
-      [k: string]: unknown;
-    } | null;
-    remediationTests?: string[];
+    };
+    /**
+     * @minItems 1
+     */
+    regressionTests: string[];
     preventiveControls?: string[];
     provenance: {
       source: string;
@@ -164,7 +214,7 @@ export interface FindingsDocument {
 }
 
 export interface CoverageDocument {
-  documentType: "codex-security.coverage";
+  documentType: "codex-bugs.coverage";
   schemaVersion: "1.0";
   scanId: string;
   mode:
@@ -194,7 +244,7 @@ export interface CoverageDocument {
       | "not_applicable"
       | "needs_follow_up";
     receiptRefs: string[];
-    riskArea?: string;
+    behaviorArea?: string;
     notes?: string;
     [k: string]: unknown;
   }[];
@@ -230,9 +280,9 @@ export type TargetKind = ScanTargetRecord["kind"];
 
 export type ScanScope = ScanRecord["scope"];
 
-export type ThreatModel = NonNullable<ScanRecord["threatModel"]>;
+export type BehaviorModel = NonNullable<ScanRecord["behaviorModel"]>;
 
-export type ScanHardening = NonNullable<ScanRecord["hardening"]>;
+export type ScanReliability = NonNullable<ScanRecord["reliability"]>;
 
 export type ScanArtifact = ScanRecord["artifacts"][number];
 
@@ -242,15 +292,17 @@ export type FindingIdentity = Finding["identity"];
 
 export type FindingFingerprints = Finding["fingerprints"];
 
-export type FindingSeverity = Finding["severity"];
+export type FindingPriority = Finding["priority"];
 
-export type SeverityLevel = FindingSeverity["level"];
+export type PriorityLevel = FindingPriority["level"];
 
 export type FindingConfidence = Finding["confidence"];
 
 export type ConfidenceLevel = FindingConfidence["level"];
 
 export type FindingTaxonomy = Finding["taxonomy"];
+
+export type FindingBehavior = Finding["behavior"];
 
 export type FindingLocation = Finding["locations"][number];
 
@@ -260,13 +312,7 @@ export type FindingCodeEvidence = NonNullable<Finding["codeEvidence"]>[number];
 
 export type FindingRootCause = Extract<Finding["rootCause"], object>;
 
-export type FindingValidation = NonNullable<Finding["validation"]>;
-
-export type FindingAttackPath = NonNullable<Finding["attackPath"]>;
-
-export type AttackPathDataflow = ContractObject;
-
-export type AttackPathReachability = ContractObject;
+export type FindingReproduction = Finding["reproduction"];
 
 export type FindingProvenance = Finding["provenance"];
 

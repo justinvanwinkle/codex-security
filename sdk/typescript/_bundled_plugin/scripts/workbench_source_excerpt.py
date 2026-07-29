@@ -29,7 +29,7 @@ def finding_source_excerpt(
         (
             candidate
             for candidate in locations
-            if "root_control" in str(candidate.get("role") or "").lower()
+            if "root_cause" in str(candidate.get("role") or "").lower()
         ),
         locations[0],
     )
@@ -67,7 +67,10 @@ def scanned_source_text(scan: sqlite3.Row, target: Path, path: str) -> str | Non
     if revision == "unversioned":
         return None
     snapshot_digest = scan["target_snapshot_digest"]
-    if snapshot_digest is not None and snapshot_digest != clean_worktree_content_digest():
+    if (
+        snapshot_digest is not None
+        and snapshot_digest != clean_worktree_content_digest()
+    ):
         return None
     object_name = f"{revision}:{path}"
     size = git_output(target, "cat-file", "-s", object_name)

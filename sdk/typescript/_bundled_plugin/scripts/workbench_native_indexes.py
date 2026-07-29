@@ -1,4 +1,4 @@
-"""Read-only native findings and repository indexes for the Security workbench."""
+"""Read-only native findings and repository indexes for the Codex Bugs workbench."""
 
 import argparse
 import sqlite3
@@ -12,7 +12,11 @@ from typing import Any
 # Some plugin hosts launch Python with safe-path isolation enabled.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import workbench_scan_history as scan_history
-from workbench_constants import FINDING_SUMMARY_BYTES, FINDING_TITLE_BYTES, FINDINGS_PAGE_MAX
+from workbench_constants import (
+    FINDING_SUMMARY_BYTES,
+    FINDING_TITLE_BYTES,
+    FINDINGS_PAGE_MAX,
+)
 from workbench_validation import bounded_output_text
 
 
@@ -28,7 +32,7 @@ def list_global_findings(
         row
         for row in _active_findings(connection, read_coverage)
         if (args.target_id is None or row["target_id"] == args.target_id)
-        and (args.severity is None or row["severity"] == args.severity)
+        and (args.priority is None or row["priority"] == args.priority)
         and (args.status is None or row["status"] == args.status)
         and (
             not query
@@ -56,7 +60,7 @@ def list_global_findings(
                 "occurrenceId": row["occurrence_id"],
                 "scanId": row["scan_id"],
                 "scope": row["scope"],
-                "severity": {"level": row["severity"]},
+                "priority": {"level": row["priority"]},
                 "status": row["status"],
                 "summary": bounded_output_text(row["summary"], FINDING_SUMMARY_BYTES),
                 "targetId": row["target_id"],
@@ -94,7 +98,7 @@ def _active_findings(
             SELECT
                 occurrences.id AS occurrence_id,
                 occurrences.finding_id,
-                occurrences.severity,
+                occurrences.priority,
                 occurrences.created_at,
                 scans.id AS scan_id,
                 scans.started_at AS scan_started_at,
@@ -124,7 +128,7 @@ def _active_findings(
                 FROM finding_locations AS locations
                 WHERE locations.occurrence_id = selected_findings.occurrence_id
                 ORDER BY
-                    CASE WHEN locations.role = 'root_control' THEN 0 ELSE 1 END,
+                    CASE WHEN locations.role = 'root_cause' THEN 0 ELSE 1 END,
                     locations.sort_order
                 LIMIT 1
             ) AS location_path
@@ -134,13 +138,12 @@ def _active_findings(
         WHERE selected_findings.occurrence_rank = 1
         ORDER BY
             CASE selected_findings.status WHEN 'open' THEN 0 ELSE 1 END,
-            CASE selected_findings.severity
-                WHEN 'critical' THEN 0
-                WHEN 'high' THEN 1
-                WHEN 'medium' THEN 2
-                WHEN 'low' THEN 3
-                WHEN 'informational' THEN 4
-                ELSE 5
+            CASE selected_findings.priority
+                WHEN 'p0' THEN 0
+                WHEN 'p1' THEN 1
+                WHEN 'p2' THEN 2
+                WHEN 'p3' THEN 3
+                ELSE 4
             END,
             selected_findings.created_at DESC,
             selected_findings.occurrence_id
@@ -194,7 +197,9 @@ def list_repositories(
         for row in _active_findings(connection, read_coverage)
         if row["status"] == "open"
     )
-    targets = {row["id"]: row for row in connection.execute("SELECT * FROM security_targets")}
+    targets = {
+        row["id"]: row for row in connection.execute("SELECT * FROM security_targets")
+    }
     repositories = [
         {
             "checkoutAvailable": Path(target["current_path"]).is_dir(),

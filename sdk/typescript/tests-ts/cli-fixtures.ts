@@ -7,10 +7,10 @@ import type {
   CoverageDocument,
   FindingsDocument,
   JsonObject,
+  PriorityLevel,
   ScanCost,
   ScanManifest,
   ScanPreflight,
-  SeverityLevel,
 } from "../src/index.js";
 import { CodexSecurityError, ScanResult } from "../src/index.js";
 import type { UpdateNotice } from "../src/version.js";
@@ -154,16 +154,16 @@ export function fakePreflight(
 }
 
 export function fakeResult(
-  severityLevels: readonly SeverityLevel[] = [],
+  priorityLevels: readonly PriorityLevel[] = [],
   completeness: CoverageDocument["completeness"] = "complete",
   usage: unknown = null,
 ): ScanResult {
   const manifest = {
-    documentType: "codex-security.scan-manifest",
+    documentType: "codex-bugs.scan-manifest",
     schemaVersion: "1.0",
     scan: {
       id: "scan",
-      producer: { name: "codex-security-plugin", version: "1.2.3" },
+      producer: { name: "codex-bugs-plugin", version: "1.2.3" },
       status: "completed",
       startedAt: "2026-01-01T00:00:00Z",
       completedAt: "2026-01-01T00:00:01Z",
@@ -180,15 +180,61 @@ export function fakeResult(
     },
   } satisfies ScanManifest;
   const findings = {
-    documentType: "codex-security.findings",
+    documentType: "codex-bugs.findings",
     schemaVersion: "1.0",
     scanId: "scan",
-    findings: severityLevels.map((level) => ({
-      severity: { level },
-    })) as FindingsDocument["findings"],
+    findings: priorityLevels.map((level, index) => ({
+      findingId: `bug_${index.toString(16).padStart(24, "0")}`,
+      occurrenceId: `occ_${index.toString(16).padStart(24, "0")}`,
+      ruleId: `fixture.finding-${index}`,
+      identity: { anchor: `fixture-finding-${index}` },
+      fingerprints: {
+        algorithm: "codex-bugs/v1",
+        primary: `codex-bugs/v1:sha256:${index.toString(16).padStart(64, "0")}`,
+      },
+      title: `Fixture finding ${index}`,
+      summary: "A synthetic finding used to exercise CLI result handling.",
+      priority: {
+        level,
+        impact: "moderate",
+        frequency: "occasional",
+        scope: "bounded",
+        recoverability: "user_action",
+        rationale: "The fixture priority is supplied by the test.",
+        changeConditions: "Change when the test requires another priority.",
+      },
+      confidence: {
+        level: "high",
+        rationale: "The synthetic behavior is deterministic.",
+      },
+      taxonomy: { category: "incorrect-result", tags: ["fixture"] },
+      behavior: {
+        trigger: "Run the synthetic fixture.",
+        preconditions: [],
+        expected: "The fixture returns the expected result.",
+        actual: "The fixture returns an incorrect result.",
+        consequence: "The CLI reports a synthetic finding.",
+      },
+      locations: [
+        { path: "src/fixture.ts", startLine: index + 1, role: "root_cause" },
+      ],
+      rootCause:
+        "The synthetic fixture deliberately models an incorrect result.",
+      remediation: "Correct the synthetic fixture behavior.",
+      reproduction: {
+        status: "static_proof",
+        method: "Inspect the synthetic fixture.",
+        evidence: ["The fixture encodes the incorrect result directly."],
+        counterevidence: [],
+        proofGaps: [],
+        artifactRefs: [],
+      },
+      regressionTests: ["The fixture returns the expected result."],
+      provenance: { source: "typescript_test_fixture" },
+    })),
   } satisfies FindingsDocument;
   const coverage = {
-    documentType: "codex-security.coverage",
+    documentType: "codex-bugs.coverage",
     schemaVersion: "1.0",
     scanId: "scan",
     mode: "repository",
@@ -314,7 +360,7 @@ export function dependencies(
         arguments_.format === "csv"
           ? "occurrence_id,finding_id\n"
           : arguments_.format === "json"
-            ? '{"documentType":"codex-security.findings"}\n'
+            ? '{"documentType":"codex-bugs.findings"}\n'
             : '{"version":"2.1.0"}\n',
       );
       if (arguments_.output !== "-") {

@@ -17,10 +17,17 @@ import { PLUGIN_ROOT } from "./plugin-root.js";
 type Finding = Record<string, unknown> & {
   ruleId: string;
   identity: { anchor: string; instance?: string };
+  fingerprints: { primary: string };
   summary: string;
-  severity: { level: string };
+  priority: { level: string };
   confidence: { level: string };
   locations: Array<{ path: string }>;
+  rootCause:
+    | string
+    | {
+        summary: string;
+        evidenceRefs?: string[];
+      };
   codeEvidence?: Array<{
     id: string;
     label: string;
@@ -61,8 +68,11 @@ type ScanSummary = {
 
 type SarifDocument = {
   runs: Array<{
-    properties: { codexSecurityCoverageCompleteness?: string };
-    results: Array<{ properties: { severity: string } }>;
+    properties: { codexBugsCoverageCompleteness?: string };
+    results: Array<{
+      partialFingerprints: { "codexBugs/v1": string };
+      properties: { priority: string };
+    }>;
     invocations?: Array<{
       executionSuccessful: boolean;
       toolExecutionNotifications: Array<{
@@ -105,7 +115,7 @@ async function workbench(fixture: ScanFixture, args: readonly string[]) {
       pluginRoot: PLUGIN_ROOT,
       environment: {
         PATH: process.env["PATH"],
-        CODEX_SECURITY_STATE_DIR: fixture.stateDir,
+        CODEX_BUGS_STATE_DIR: fixture.stateDir,
       },
     },
     args,
@@ -114,7 +124,7 @@ async function workbench(fixture: ScanFixture, args: readonly string[]) {
 
 async function startDraftScan(): Promise<ScanFixture> {
   const root = await realpath(
-    await mkdtemp(join(tmpdir(), "codex-security-scan-recovery-")),
+    await mkdtemp(join(tmpdir(), "codex-bugs-scan-recovery-")),
   );
   temporaryDirectories.push(root);
   const python = Bun.which("python3") ?? Bun.which("python");
@@ -191,9 +201,9 @@ describe("malformed scan artifact recovery", () => {
     const path = join(fixture.scanDir, "findings.json");
     const document = await readJson<FindingsDocument>(path);
     const finding = document.findings[0]!;
-    finding.ruleId = "Path Traversal: Archive Extraction";
-    finding.identity.anchor = "Archive Entry Write Without Containment";
-    finding.identity.instance = "User Input #1";
+    finding.ruleId = "Incorrect Result: Pagination Offset";
+    finding.identity.anchor = "One Based Page Offset";
+    finding.identity.instance = "Request #1";
     await writeJson(path, document);
 
     const completed = await completeScan(fixture);
@@ -204,10 +214,10 @@ describe("malformed scan artifact recovery", () => {
       "Recovered finding 1: normalized rule identifier, semantic anchor, instance.",
     ]);
     const recovered = (await readJson<FindingsDocument>(path)).findings[0]!;
-    expect(recovered.ruleId).toBe("path-traversal-archive-extraction");
+    expect(recovered.ruleId).toBe("incorrect-result-pagination-offset");
     expect(recovered.identity).toEqual({
-      anchor: "archive-entry-write-without-containment",
-      instance: "user-input-1",
+      anchor: "one-based-page-offset",
+      instance: "request-1",
     });
     const saved = await workbench(fixture, [
       "get-scan",
@@ -276,52 +286,52 @@ describe("malformed scan artifact recovery", () => {
   test("retains the strongest duplicate finding regardless of input order", async () => {
     const cases = [
       {
-        name: "severity ascending",
+        name: "priority ascending",
         candidates: [
-          ["informational", "high", 1],
-          ["critical", "high", 1],
+          ["p3", "high", 1],
+          ["p0", "high", 1],
         ],
-        expected: ["critical", "high", 1],
+        expected: ["p0", "high", 1],
       },
       {
-        name: "severity descending",
+        name: "priority descending",
         candidates: [
-          ["critical", "high", 1],
-          ["informational", "high", 1],
+          ["p0", "high", 1],
+          ["p3", "high", 1],
         ],
-        expected: ["critical", "high", 1],
+        expected: ["p0", "high", 1],
       },
       {
         name: "confidence ascending",
         candidates: [
-          ["critical", "low", 1],
-          ["critical", "high", 1],
+          ["p0", "low", 1],
+          ["p0", "high", 1],
         ],
-        expected: ["critical", "high", 1],
+        expected: ["p0", "high", 1],
       },
       {
         name: "confidence descending",
         candidates: [
-          ["critical", "high", 1],
-          ["critical", "low", 1],
+          ["p0", "high", 1],
+          ["p0", "low", 1],
         ],
-        expected: ["critical", "high", 1],
+        expected: ["p0", "high", 1],
       },
       {
         name: "evidence ascending",
         candidates: [
-          ["critical", "high", 1],
-          ["critical", "high", 2],
+          ["p0", "high", 1],
+          ["p0", "high", 2],
         ],
-        expected: ["critical", "high", 2],
+        expected: ["p0", "high", 2],
       },
       {
         name: "evidence descending",
         candidates: [
-          ["critical", "high", 2],
-          ["critical", "high", 1],
+          ["p0", "high", 2],
+          ["p0", "high", 1],
         ],
-        expected: ["critical", "high", 2],
+        expected: ["p0", "high", 2],
       },
     ] as const;
 
@@ -330,18 +340,23 @@ describe("malformed scan artifact recovery", () => {
       const path = join(fixture.scanDir, "findings.json");
       const document = await readJson<FindingsDocument>(path);
       const baseline = document.findings[0]!;
-      document.findings = candidates.map(([severity, confidence, count]) => {
+      document.findings = candidates.map(([priority, confidence, count]) => {
         const finding = structuredClone(baseline);
-        finding.severity.level = severity;
+        finding.priority.level = priority;
         finding.confidence.level = confidence;
         finding.codeEvidence = Array.from({ length: count }, (_, index) => ({
           id: `evidence-${index + 1}`,
-          label: "Archive extraction",
+          label: "Pagination offset",
           path: "src/extract.py",
           startLine: 1,
           code: "# fixture",
-          explanation: "The archive entry reaches a filesystem write.",
+          explanation: "The page number reaches the offset calculation.",
         }));
+        if (typeof finding.rootCause === "object") {
+          finding.rootCause.evidenceRefs = finding.codeEvidence.map(
+            ({ id }) => id,
+          );
+        }
         return finding;
       });
       await writeJson(path, document);
@@ -357,7 +372,7 @@ describe("malformed scan artifact recovery", () => {
       const recovered = (await readJson<FindingsDocument>(path)).findings[0]!;
       expect(
         [
-          recovered.severity.level,
+          recovered.priority.level,
           recovered.confidence.level,
           recovered.codeEvidence?.length,
         ],
@@ -374,9 +389,11 @@ describe("malformed scan artifact recovery", () => {
       const sarif = await readJson<SarifDocument>(
         join(fixture.scanDir, "exports", "results.sarif"),
       );
-      expect(sarif.runs[0]?.results[0]?.properties.severity, name).toBe(
-        "critical",
-      );
+      expect(sarif.runs[0]?.results[0]?.properties.priority, name).toBe("p0");
+      expect(
+        sarif.runs[0]?.results[0]?.partialFingerprints["codexBugs/v1"],
+        name,
+      ).toBe(recovered.fingerprints.primary);
     }
   });
 
@@ -410,7 +427,7 @@ describe("malformed scan artifact recovery", () => {
     const sarif = await readJson<SarifDocument>(
       join(fixture.scanDir, "exports", "results.sarif"),
     );
-    expect(sarif.runs[0]?.properties.codexSecurityCoverageCompleteness).toBe(
+    expect(sarif.runs[0]?.properties.codexBugsCoverageCompleteness).toBe(
       "partial",
     );
     expect(sarif.runs[0]?.invocations).toEqual([
@@ -542,18 +559,18 @@ describe("malformed scan artifact recovery", () => {
     });
   });
 
-  test("discards unsafe hardening portfolios without discarding findings", async () => {
-    for (const hardening of [
+  test("discards unsafe reliability portfolios without discarding findings", async () => {
+    for (const reliability of [
       "not an object",
       { portfolioPath: "../outside.md" },
-      { portfolioPath: "hardening/hardening.md" },
+      { portfolioPath: "reliability/reliability.md" },
     ]) {
       const fixture = await startDraftScan();
       const path = join(fixture.scanDir, "scan-manifest.json");
       const manifest = await readJson<{
-        scan: { hardening?: unknown };
+        scan: { reliability?: unknown };
       }>(path);
-      manifest.scan.hardening = hardening;
+      manifest.scan.reliability = reliability;
       await writeJson(path, manifest);
 
       const completed = await completeScan(fixture);
@@ -562,12 +579,12 @@ describe("malformed scan artifact recovery", () => {
       expect(completed.findingCount).toBe(1);
       expect(completed.warnings).toHaveLength(1);
       expect(completed.warnings[0]).toContain(
-        "Skipped malformed hardening portfolio:",
+        "Skipped malformed reliability portfolio:",
       );
       expect(completed.warnings[0]).not.toContain("../outside.md");
       expect(
-        (await readJson<{ scan: { hardening?: unknown } }>(path)).scan,
-      ).not.toHaveProperty("hardening");
+        (await readJson<{ scan: { reliability?: unknown } }>(path)).scan,
+      ).not.toHaveProperty("reliability");
     }
   });
 

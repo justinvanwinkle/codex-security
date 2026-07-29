@@ -106,7 +106,27 @@ describe("CLI", () => {
           mode: { enum: ["standard", "deep"] },
           model: { type: "string" },
           effort: { enum: ["minimal", "low", "medium", "high", "xhigh"] },
-          failOnSeverity: { enum: ["critical", "high", "medium", "low"] },
+          failOnPriority: { enum: ["p0", "p1", "p2", "p3"] },
+        },
+      },
+    });
+
+    const hookSchema = capture();
+    expect(
+      await main(
+        ["install-hook", "--schema", "--format", "json"],
+        hookSchema.stream,
+        capture().stream,
+        dependencies(),
+      ),
+    ).toBe(0);
+    expect(JSON.parse(hookSchema.text())).toMatchObject({
+      options: {
+        properties: {
+          failOnPriority: {
+            default: "p1",
+            enum: ["p0", "p1", "p2", "p3"],
+          },
         },
       },
     });
@@ -327,7 +347,7 @@ describe("CLI", () => {
         const stdout = capture();
         expect(
           await main(
-            ["install-hook", ".", "--fail-on-severity", "medium", "--json"],
+            ["install-hook", ".", "--fail-on-priority", "p2", "--json"],
             stdout.stream,
             capture().stream,
             deps,
@@ -335,25 +355,25 @@ describe("CLI", () => {
         ).toBe(0);
         const result = JSON.parse(stdout.text()) as {
           hook: string;
-          failOnSeverity: string;
+          failOnPriority: string;
         };
         expect(normalize(result.hook)).toBe(hook);
-        expect(result.failOnSeverity).toBe("medium");
+        expect(result.failOnPriority).toBe("p2");
       }
       expect(await readFile(hook, "utf8")).toContain(
-        "--working-tree --fail-on-severity medium",
+        "--working-tree --fail-on-priority p2",
       );
       expect(started).toBe(false);
 
       const trustedHook = await readFile(hook, "utf8");
       await writeFile(
         hook,
-        "#!/bin/sh\nset -eu\nexec npx --no-install codex-security scan . --working-tree --fail-on-severity medium\n",
+        "#!/bin/sh\nset -eu\nexec npx --no-install codex-security scan . --working-tree --fail-on-priority p2\n",
       );
       const migratedHook = capture();
       expect(
         await main(
-          ["install-hook", ".", "--fail-on-severity", "medium", "--json"],
+          ["install-hook", ".", "--fail-on-priority", "p2", "--json"],
           migratedHook.stream,
           capture().stream,
           deps,
@@ -361,10 +381,10 @@ describe("CLI", () => {
       ).toBe(0);
       const migrated = JSON.parse(migratedHook.text()) as {
         hook: string;
-        failOnSeverity: string;
+        failOnPriority: string;
       };
       expect(normalize(migrated.hook)).toBe(hook);
-      expect(migrated.failOnSeverity).toBe("medium");
+      expect(migrated.failOnPriority).toBe("p2");
       expect(await readFile(hook, "utf8")).toBe(trustedHook);
 
       const existingHook = capture();
@@ -377,16 +397,14 @@ describe("CLI", () => {
         ),
       ).toBe(2);
       expect(existingHook.text()).toContain("A pre-commit hook already exists");
-      expect(await readFile(hook, "utf8")).toContain(
-        "--fail-on-severity medium",
-      );
+      expect(await readFile(hook, "utf8")).toContain("--fail-on-priority p2");
 
       const customHook = "#!/bin/sh\nexit 0\n";
       await writeFile(hook, customHook);
       const customHookError = capture();
       expect(
         await main(
-          ["install-hook", ".", "--fail-on-severity", "medium"],
+          ["install-hook", ".", "--fail-on-priority", "p2"],
           capture().stream,
           customHookError.stream,
           deps,
@@ -724,7 +742,7 @@ describe("CLI", () => {
       ),
     ).toBe(0);
     const text = stdout.text();
-    expect(text).toContain("CODEX SECURITY");
+    expect(text).toContain("CODEX BUGS");
     expect(text).toContain("SCAN HISTORY");
     expect(text).toContain("juice-shop");
     for (const heading of ["DATE", "STATUS", "FINDINGS", "MODE", "SCAN"]) {
@@ -747,7 +765,7 @@ describe("CLI", () => {
       {
         findingId: "internal-finding-id",
         occurrenceId: "internal-occurrence-id",
-        severity: { level: "critical" },
+        priority: { level: "p0" },
         title: "Login SQL injection bypasses authentication",
         locations: [{ path: "routes/login.ts", startLine: 34 }],
         knownSince: "2026-06-15T12:00:00Z",
@@ -770,7 +788,7 @@ describe("CLI", () => {
         ],
       },
       {
-        severity: { level: "high" },
+        priority: { level: "p1" },
         title: "New basket authorization bypass",
         locations: [{ path: "routes/basket.ts", startLine: 19 }],
       },
@@ -795,7 +813,7 @@ describe("CLI", () => {
                 targetPath: "/demo/juice-shop",
                 mode: "standard",
                 progress: { status: "complete" },
-                severityCounts: { critical: 1, high: 1 },
+                priorityCounts: { p0: 1, p1: 1 },
                 findings,
               },
               recipe: { knowledgeBasePaths: ["/demo/threat-models"] },
@@ -804,11 +822,11 @@ describe("CLI", () => {
         ),
       ).toBe(0);
       const text = stripVTControlCharacters(stdout.text());
-      expect(text).toContain("CODEX SECURITY");
+      expect(text).toContain("CODEX BUGS");
       expect(text).toContain("SCAN DETAILS");
       expect(text).toContain("juice-shop");
       expect(text).toContain("scan-1");
-      expect(text).toContain("CRITICAL");
+      expect(text).toContain("P0");
       expect(text).toContain("routes/login.ts:34");
       expect(text).toContain("Known since Jun 15, 2026 in 12345678 … 87654321");
       expect(text.match(/Known since/g)).toHaveLength(1);
@@ -852,7 +870,7 @@ describe("CLI", () => {
               progress: { status: "complete" },
               findings: [
                 {
-                  severity: { level: "high" },
+                  priority: { level: "p1" },
                   title: "Safe title\u001b[31mINJECTED\nFORGED ROW",
                   locations: [{ path: "routes/login.ts", startLine: 34 }],
                 },
@@ -878,13 +896,13 @@ describe("CLI", () => {
           findingId: "internal-finding-id",
           beforeOccurrenceId: "internal-occurrence-id",
           status: "persisting",
-          severity: "high",
+          priority: "p1",
           title: "Basket ownership check is missing",
           path: "routes/basket.ts",
         },
         {
           status: "unknown",
-          severity: "high",
+          priority: "p1",
           title: "Complaint upload can overwrite trusted files",
           path: "routes/fileUpload.ts",
           reason: "The affected path was excluded or outside the later scope.",
@@ -1626,7 +1644,7 @@ describe("CLI", () => {
 
   test("keeps invalid credential-bearing values out of parser output", async () => {
     for (const argv of [
-      ["scan", "--fail-on-severity", SYNTHETIC_CREDENTIALS],
+      ["scan", "--fail-on-priority", SYNTHETIC_CREDENTIALS],
       ["export", "scan", "--export-format", SYNTHETIC_CREDENTIALS],
     ] as const) {
       const stdout = capture();
@@ -1880,7 +1898,7 @@ describe("CLI", () => {
   test("prints only the completion summary for default scans", async () => {
     const stdout = capture();
     const stderr = capture();
-    const result = fakeResult(["high"], "complete", {
+    const result = fakeResult(["p1"], "complete", {
       input_tokens: 1_250,
       cached_input_tokens: 200,
       output_tokens: 30,
@@ -1896,9 +1914,7 @@ describe("CLI", () => {
     ).toBe(0);
     expect(stdout.text()).toBe("");
     expect(stderr.text()).toContain("Scan complete");
-    expect(stderr.text()).toContain(
-      "Findings: 1 (1 high). Coverage: complete.",
-    );
+    expect(stderr.text()).toContain("Findings: 1 (1 p1). Coverage: complete.");
     expect(stderr.text()).toContain("Elapsed: 1s.");
     expect(stderr.text()).toContain(
       "Tokens: 1,250 input, 200 cached, 30 output.",
@@ -2103,15 +2119,11 @@ describe("CLI", () => {
   test("prints a truthful completion summary without changing JSON results", async () => {
     const stdout = capture();
     const stderr = capture();
-    const result = fakeResult(
-      ["critical", "high", "high", "informational"],
-      "complete",
-      {
-        input_tokens: 1250,
-        cached_input_tokens: 200,
-        output_tokens: 30,
-      },
-    );
+    const result = fakeResult(["p0", "p1", "p1", "p3"], "complete", {
+      input_tokens: 1250,
+      cached_input_tokens: 200,
+      output_tokens: 30,
+    });
 
     expect(
       await main(
@@ -2128,7 +2140,7 @@ describe("CLI", () => {
     ).toBe(0);
     expect(JSON.parse(stdout.text())).toEqual(result.toJSON());
     expect(stderr.text()).toContain(
-      "Findings: 4 (1 critical, 2 high, 1 informational). Coverage: complete.",
+      "Findings: 4 (1 p0, 2 p1, 1 p3). Coverage: complete.",
     );
     expect(stderr.text()).toContain("Elapsed: 1s.");
     expect(stderr.text()).toContain(
@@ -2413,19 +2425,13 @@ describe("CLI", () => {
     expect(stderr.text()).not.toContain("SYNTHETIC_ARCHIVE_KEY_123");
   });
 
-  test("reports findings by severity and applies the requested policy", async () => {
-    const result = fakeResult([
-      "critical",
-      "medium",
-      "medium",
-      "low",
-      "informational",
-    ]);
+  test("reports findings by priority and applies the requested policy", async () => {
+    const result = fakeResult(["p0", "p2", "p2", "p3"]);
     const stdout = capture();
     const stderr = capture();
     expect(
       await main(
-        ["scan", "--json", "--fail-on-severity", "high"],
+        ["scan", "--json", "--fail-on-priority", "p1"],
         stdout.stream,
         stderr.stream,
         dependencies({ result }),
@@ -2437,7 +2443,7 @@ describe("CLI", () => {
   test("keeps report-only and below-threshold scans successful", async () => {
     for (const arguments_ of [
       ["scan", "--json"],
-      ["scan", "--json", "--fail-on-severity", "high"],
+      ["scan", "--json", "--fail-on-priority", "p1"],
     ]) {
       const stdout = capture();
       expect(
@@ -2445,21 +2451,21 @@ describe("CLI", () => {
           arguments_,
           stdout.stream,
           capture().stream,
-          dependencies({ result: fakeResult(["medium", "low"]) }),
+          dependencies({ result: fakeResult(["p2", "p3"]) }),
         ),
       ).toBe(0);
       expect(JSON.parse(stdout.text())).toEqual(
-        fakeResult(["medium", "low"]).toJSON(),
+        fakeResult(["p2", "p3"]).toJSON(),
       );
     }
   });
 
   test("keeps JSON output complete when findings block", async () => {
-    const result = fakeResult(["high"]);
+    const result = fakeResult(["p1"]);
     const stdout = capture();
     expect(
       await main(
-        ["scan", "--json", "--fail-on-severity", "high"],
+        ["scan", "--json", "--fail-on-priority", "p1"],
         stdout.stream,
         capture().stream,
         dependencies({ result }),
@@ -2470,12 +2476,12 @@ describe("CLI", () => {
 
   test("does not pass a policy when coverage is incomplete", async () => {
     for (const completeness of ["partial", "unknown"] as const) {
-      const result = fakeResult(["high"], completeness);
+      const result = fakeResult(["p1"], completeness);
       const stdout = capture();
       const stderr = capture();
       expect(
         await main(
-          ["scan", "--json", "--fail-on-severity", "critical"],
+          ["scan", "--json", "--fail-on-priority", "p0"],
           stdout.stream,
           stderr.stream,
           dependencies({ result }),
@@ -2490,7 +2496,7 @@ describe("CLI", () => {
 
   test("does not report an incomplete scan as successful without a policy", async () => {
     for (const completeness of ["partial", "unknown"] as const) {
-      const result = fakeResult(["high"], completeness);
+      const result = fakeResult(["p1"], completeness);
       const stdout = capture();
       const stderr = capture();
       expect(

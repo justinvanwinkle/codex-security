@@ -1,5 +1,5 @@
 {
-  "documentType": "codex-security.coverage",
+  "documentType": "codex-bugs.coverage",
   "schemaVersion": "1.0",
   "scanId": "scan_example_001",
   "mode": "repository",
@@ -11,8 +11,8 @@
   "excludePaths": [],
   "surfaces": [
     {
-      "id": "surface_archive_extraction",
-      "label": "Archive extraction",
+      "id": "surface_request_pagination",
+      "label": "Request pagination",
       "disposition": "reported",
       "receiptRefs": []
     }
