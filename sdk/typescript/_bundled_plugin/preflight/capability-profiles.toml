@@ -55,12 +55,12 @@ kind = "config_absent"
 path = "agents.max_threads"
 
 [profiles.security_diff_scan]
-description = "Capabilities for Git-backed Codex Security diff scans."
+description = "Capabilities for Git-backed Codex Bugs diff scans."
 
 [[profiles.security_diff_scan.requirements]]
 capability = "delegated_workers"
 severity = "warn"
-reason = "Large exhaustive diff scans use delegated workers when available; without them, the scan may need a narrower or parent-agent-only path."
+reason = "Large exhaustive bug diff scans use delegated workers when available; without them, the scan may need a narrower or parent-agent-only path."
 
 [[profiles.security_diff_scan.requirements]]
 capability = "goal_tools"
@@ -73,12 +73,12 @@ severity = "suggest"
 reason = "Enabling goals makes long diff scans easier to resume and audit."
 
 [profiles.security_scan]
-description = "Capabilities for repository-wide or scoped-path Codex Security scans."
+description = "Capabilities for repository-wide or scoped-path Codex Bugs scans."
 
 [[profiles.security_scan.requirements]]
 capability = "delegated_workers"
 severity = "warn"
-reason = "Exhaustive repository-wide and scoped-path scans use delegated workers for ranking, file review, validation, and attack-path work when available."
+reason = "Exhaustive repository-wide and scoped-path bug scans use delegated workers for file review, validation, reproduction, and consequence analysis when available."
 
 [[profiles.security_scan.requirements]]
 capability = "usable_worker_slots_6"
@@ -96,32 +96,32 @@ severity = "suggest"
 reason = "Enabling goals makes long scans easier to resume and audit."
 
 [profiles.deep_security_scan]
-description = "Capabilities for deep repository-wide Codex Security scans."
+description = "Capabilities for deep repository-wide Codex Bugs scans."
 
 [[profiles.deep_security_scan.requirements]]
 capability = "deep_scan_phase_skills"
 severity = "block"
-reason = "Deep scan depends on Codex Security phase skills loaded in the current runtime."
+reason = "Deep bug scan depends on the temporarily routed behavior-model, bug-discovery, validation, consequence-analysis, and parent scan skills loaded in the current runtime."
 
 [[profiles.deep_security_scan.requirements]]
 capability = "native_multi_agent_v2"
 severity = "block"
-reason = "Deep scan launches SDK discovery workers with native Subagents v2; legacy V1 and bridge-owned parent configurations are incompatible with that worker runtime."
+reason = "Deep bug scan launches SDK discovery workers with native Subagents v2; legacy V1 and bridge-owned parent configurations are incompatible with that worker runtime."
 
 [[profiles.deep_security_scan.requirements]]
 capability = "sdk_v2_child_config_compatible"
 severity = "block"
-reason = "Deep scan child sessions inherit Codex configuration while enabling Subagents v2, so the legacy agents.max_threads setting must be removed before those sessions can start."
+reason = "Deep bug scan child sessions inherit Codex configuration while enabling Subagents v2, so the legacy agents.max_threads setting must be removed before those sessions can start."
 
 [[profiles.deep_security_scan.requirements]]
 capability = "goal_tools"
 severity = "suggest"
-reason = "Goal tools help long deep scans preserve completion criteria across many rounds."
+reason = "Goal tools help long deep bug scans preserve completion criteria across repeated discovery and the centralized validation tail."
 
 [[profiles.deep_security_scan.requirements]]
 capability = "goals_enabled"
 severity = "suggest"
-reason = "Enabling goals makes long deep scans easier to resume and audit."
+reason = "Enabling goals makes long deep bug scans easier to resume and audit."
 
 [profiles.security_diff_scan.remediation]
 summary = "Recommended Codex config for longer diff scans."
@@ -138,7 +138,7 @@ path = "features.goals"
 value = true
 
 [profiles.deep_security_scan.remediation]
-summary = "Recommended Codex setup for deep repository-wide scans."
+summary = "Recommended Codex setup for deep repository-wide bug scans."
 
 [[profiles.deep_security_scan.remediation.patches]]
 path = "features.goals"

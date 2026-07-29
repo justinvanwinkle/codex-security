@@ -1,76 +1,92 @@
-# Attack Path Facts Guidance
+# Consequence Analysis Facts
 
-Use this guidance during attack-path analysis before severity calibration.
+Use this guidance after validation and before priority calibration. Gather the facts in structured form, then render them as readable bullets or short labeled paragraphs rather than dumping a schema object.
 
-## Attack Path Facts
+## Contract And Trigger
 
-The attack-path facts should be gathered in structured form during analysis, but the final report should render them as markdown under a section such as `### Attack Path Facts` or a similarly clear heading.
+Record:
 
-That rendered facts section should explicitly cover:
+- the intended behavior and its evidence source
+- the concrete triggering input, state, ordering, environment, or operation
+- all necessary preconditions
+- whether the trigger and preconditions occur in supported behavior
+- direct evidence for triggerability
 
-- Assumptions
-- Context:
-  - whether the impact is self-only or crosses a meaningful boundary
-  - the repository evidence for that conclusion
-- In-Scope Status According to the Threat Model:
-  - whether the component is in scope
-  - the reasoning
-- Exposure:
-  - whether the surface is public
-  - ports, ingress, and load-balancer type when repository evidence exists
-  - the evidence
-- Identity:
-  - service account or managed identity if present
-  - effective privileges
-- Cross-Boundary Behavior:
-  - whether a boundary crossing is actually verified
-  - the evidence chain
-- Vector:
-  - `remote`, `local_network`, `localhost`, `none`, or `unknown`
-  - the evidence
-- Preconditions:
-  - what the attacker needs
-  - whether those preconditions are plausible, unlikely, unachievable, or unknown
-  - the evidence
-- Attacker Input Control:
-  - whether attacker control is yes, plausible, no, or unknown
-  - the evidence
-- Category
-- Mitigations Already Present
-- Auth Scope:
-  - whether the path is public, internal-only, admin-only, or unknown
-  - the evidence
-- Impact Surface:
-  - build, runtime, data, identity, network, or other
-  - the evidence
-- Target Reach:
-  - single service, base image, fleet, or unknown
-  - the evidence
-- Secrets References:
-  - the secret type and reference chain when present
-- Counterevidence:
-  - the strongest conflicting repository evidence for the reportability-driving facts
-  - why that evidence is or is not dispositive
-- Blindspots
-- Controls
-- Confidence
+Distinguish a supported edge case from an undocumented misuse. A hypothetical caller violating an unevidenced precondition does not establish a bug.
 
-Prefer turning those facts into readable bullets or short labeled paragraphs instead of exposing a raw schema dump. The final report should make the scoping and reportability facts easy to inspect, including:
+## Execution Path
 
-- whether the finding is in scope according to the threat model
-- whether the surface is public, internal, admin-only, localhost-only, or unknown
-- what attacker-controlled input exists
-- what preconditions the attacker needs and whether they are achievable
-- whether a real trust boundary is crossed
-- what identities, privileges, or secrets are involved
-- what mitigations and controls already exist
-- what the strongest repository counterevidence is
-- what blindspots or residual uncertainty remain
+Trace the smallest complete causal path:
 
-Also make sure the rendered report carries forward:
+1. supported entry point or state
+2. meaningful calls, transformations, scheduling decisions, or state transitions
+3. root cause or missing transition
+4. faulty operation
+5. incorrect output, state, timing, resource effect, crash, or hang
 
-- the factual attack path as numbered attacker steps
-- the reachability and scoping logic
-- the strongest conflicting repository evidence
-- the final policy decision after suppression
-- the reasoning behind impact and likelihood
+Name the value or state carried at each step. Preserve exact trigger, contract, entrypoint, root-cause, faulty-operation, consequence, and concrete-implementation locations where available. Omit incidental helpers, but never skip a boundary needed to prove causation.
+
+## Expected Versus Actual
+
+State separately:
+
+- expected result, state transition, error, timing, or resource behavior
+- actual result or state
+- observable evidence that distinguishes them
+
+Do not treat unusual but contract-compliant behavior as a defect.
+
+## Consequence
+
+Record:
+
+- concrete incorrect result or system effect
+- affected users, jobs, records, requests, processes, or environments
+- frequency under supported operation: `common`, `occasional`, `rare`, or `unknown`
+- affected scope: `widespread`, `bounded`, or `single_case`
+- recoverability: `irreversible`, `operator_action`, `user_action`, or `automatic`
+- available workaround and its cost
+- whether repeated occurrence compounds the effect
+
+Unknown frequency does not increase priority. Separate the observed consequence from plausible but unproven secondary effects.
+
+## Counterevidence
+
+Identify the strongest evidence that suggests:
+
+- the documented contract differs from the assumed contract
+- the trigger is unsupported or unreachable
+- a guard, rollback, retry, transaction, or caller repairs the fault
+- the observed outcome has another cause
+- the affected scope is narrower
+- recovery is cheaper or more automatic than claimed
+
+Explain why each item is or is not dispositive. Do not list weak objections merely to populate the field.
+
+## Proof Gap
+
+For a deferred decision, name the exact missing fact and the smallest action that would resolve it. Examples include a missing runtime fixture, unavailable platform-specific environment, unresolved compatibility promise, nondeterministic schedule, or absent workload measurement.
+
+Use `null` for `proof_gap` only when the compact record contract permits it and no material gap remains. Never use vague text such as "more testing needed."
+
+## Decision
+
+- `confirmed`: contract, supported trigger, fault, causal path, and consequence are established.
+- `rejected`: evidence disproves at least one required element.
+- `deferred`: a concrete gap prevents confirmation or rejection.
+
+A rejected candidate has no bug priority. A deferred candidate may carry a provisional priority only when the existing consequence evidence supports every priority dimension; the proof gap and `changeConditions` must make the uncertainty explicit. A confirmed candidate requires the complete priority object from `severity-policy.md`.
+
+## Rendered Consequence Report
+
+Carry forward:
+
+- contract and trigger
+- preconditions and triggerability
+- numbered execution path
+- expected-versus-actual behavior
+- consequence, frequency, affected scope, recoverability, and workaround
+- strongest counterevidence
+- exact proof gap for deferred work
+- final decision
+- priority rationale and change conditions when priority is present

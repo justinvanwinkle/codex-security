@@ -1,4 +1,4 @@
-"""Resolve per-user Codex Security Deep Scan orchestration settings."""
+"""Resolve per-user Codex Bugs Deep Bug Scan orchestration settings."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def codex_home() -> Path:
 
 
 def config_path() -> Path:
-    return codex_home() / "codex-security" / "config.toml"
+    return codex_home() / "codex-bugs" / "config.toml"
 
 
 def resolve_deep_scan_config(available_parallelism: int) -> dict[str, int]:
@@ -42,24 +42,30 @@ def resolve_deep_scan_config(available_parallelism: int) -> dict[str, int]:
             with path.open("rb") as source:
                 document: object = tomllib.load(source)
         except (OSError, tomllib.TOMLDecodeError) as exc:
-            raise SystemExit(f"Cannot read Codex Security configuration at {path}: {exc}") from exc
+            raise SystemExit(
+                f"Cannot read Codex Bugs configuration at {path}: {exc}"
+            ) from exc
         if not isinstance(document, dict):
-            raise SystemExit(f"Codex Security configuration at {path} must be a TOML table.")
+            raise SystemExit(
+                f"Codex Bugs configuration at {path} must be a TOML table."
+            )
         deep_scan: object = document.get("deep_scan", {})
         if not isinstance(deep_scan, dict):
             raise SystemExit(
-                f"Codex Security configuration [deep_scan] at {path} must be a TOML table."
+                f"Codex Bugs configuration [deep_scan] at {path} must be a TOML table."
             )
         unknown = sorted(set(deep_scan) - CONFIG_KEYS)
         if unknown:
             raise SystemExit(
-                f"Unknown Codex Security Deep Scan configuration {', '.join(unknown)} in {path}."
+                f"Unknown Codex Bugs Deep Bug Scan configuration {', '.join(unknown)} in {path}."
             )
         configured = deep_scan
 
     workers: object = configured.get("workers", "auto")
     if workers == "auto":
-        resolved_workers = min(max(available_parallelism // 2, 1), MAX_AUTOMATIC_WORKERS)
+        resolved_workers = min(
+            max(available_parallelism // 2, 1), MAX_AUTOMATIC_WORKERS
+        )
     else:
         resolved_workers = require_integer(workers, "deep_scan.workers", minimum=1)
     return {
@@ -101,7 +107,9 @@ def main() -> None:
     args = parser.parse_args()
     import json
 
-    print(json.dumps(resolve_deep_scan_config(args.available_parallelism), sort_keys=True))
+    print(
+        json.dumps(resolve_deep_scan_config(args.available_parallelism), sort_keys=True)
+    )
 
 
 if __name__ == "__main__":

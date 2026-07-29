@@ -46,7 +46,7 @@ MIGRATIONS = (
             scan_dir TEXT NOT NULL UNIQUE,
             status TEXT NOT NULL CHECK (status IN ('running', 'complete', 'failed')),
             phase TEXT NOT NULL CHECK (
-                phase IN ('preflight', 'threat_model', 'discovery', 'validation', 'attack_path', 'reporting')
+                phase IN ('preflight', 'behavior_model', 'discovery', 'validation', 'consequence_analysis', 'reporting')
             ),
             handoff_status TEXT NOT NULL DEFAULT 'pending'
                 CHECK (handoff_status IN ('pending', 'delivered')),
@@ -522,10 +522,10 @@ MIGRATIONS = (
         ADD COLUMN phase_progress_unit TEXT CHECK (
             phase_progress_unit IS NULL OR phase_progress_unit IN (
                 'checks',
-                'threat_surfaces',
+                'behavior_surfaces',
                 'review_receipts',
-                'candidate_findings',
-                'validated_findings',
+                'candidate_bugs',
+                'validated_bugs',
                 'report_artifacts'
             )
         );

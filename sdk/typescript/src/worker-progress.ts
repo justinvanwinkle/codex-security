@@ -6,14 +6,14 @@ const WORKER_PHASES = new Set([
   "ranking",
   "file_review",
   "validation",
-  "attack_path",
+  "consequence_analysis",
 ]);
 
 export type ScanWorkerPhase =
   | "ranking"
   | "file_review"
   | "validation"
-  | "attack_path";
+  | "consequence_analysis";
 
 export type ScanWorkerStatus =
   | {

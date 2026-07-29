@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate and combine security-scan candidates into deterministic JSONL."""
+"""Validate and combine bug-scan candidates into deterministic JSONL."""
 
 from __future__ import annotations
 
@@ -12,25 +12,55 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-CWE = re.compile(r"(?i)CWE-(\d+)")
+CATEGORIES = {
+    "incorrect-result",
+    "state-consistency",
+    "data-loss-or-corruption",
+    "crash",
+    "hang-or-deadlock",
+    "concurrency",
+    "resource-leak",
+    "performance",
+    "error-handling",
+    "compatibility",
+    "configuration",
+    "serialization-or-parsing",
+    "boundary-condition",
+    "lifecycle",
+    "integration-contract",
+}
 ROLES = {
-    "entrypoint": 0,
-    "entrypoint/wrapper": 1,
-    "source": 2,
-    "root_control": 3,
-    "sink": 4,
-    "concrete_implementation": 5,
-    "evidence": 6,
+    "trigger": 0,
+    "contract": 1,
+    "entrypoint": 2,
+    "root_cause": 3,
+    "faulty_operation": 4,
+    "consequence": 5,
+    "concrete_implementation": 6,
+    "evidence": 7,
 }
 FIELDS = {
     "candidate_id",
-    "cwe_ids",
+    "category",
+    "tags",
     "locations",
-    "summary",
+    "contract_evidence",
+    "trigger",
+    "expected",
+    "actual",
+    "consequence",
     "evidence",
     "context",
     "instance",
 }
+TEXT_FIELDS = (
+    "contract_evidence",
+    "trigger",
+    "expected",
+    "actual",
+    "consequence",
+    "evidence",
+)
 
 
 def text_field(row: dict[str, Any], field: str, *, required: bool = True) -> str | None:
@@ -42,19 +72,25 @@ def text_field(row: dict[str, Any], field: str, *, required: bool = True) -> str
     return value.strip()
 
 
-def cwe_ids(row: dict[str, Any]) -> list[str]:
-    value = row.get("cwe_ids")
+def category(row: dict[str, Any]) -> str:
+    value = row.get("category")
+    if not isinstance(value, str) or value not in CATEGORIES:
+        raise ValueError(f"category: unsupported value {value!r}")
+    return value
+
+
+def tags(row: dict[str, Any]) -> list[str] | None:
+    value = row.get("tags")
+    if value is None:
+        return None
     if not isinstance(value, list):
-        raise ValueError("cwe_ids: expected an array")
-    found: set[int] = set()
+        raise ValueError("tags: expected an array")
+    normalized: set[str] = set()
     for item in value:
-        if not isinstance(item, str):
-            raise ValueError("cwe_ids: expected CWE strings")
-        match = CWE.fullmatch(item.strip())
-        if match is None or int(match[1]) < 1:
-            raise ValueError(f"cwe_ids: unsupported value {item!r}")
-        found.add(int(match[1]))
-    return [f"CWE-{number}" for number in sorted(found)]
+        if not isinstance(item, str) or not item.strip():
+            raise ValueError("tags: expected non-empty strings")
+        normalized.add(item.strip())
+    return sorted(normalized)
 
 
 def relative_file(value: Any, repo_root: Path) -> tuple[str, Path]:
@@ -98,7 +134,9 @@ def normalize_locations(
             raise ValueError("locations: expected location objects")
         unknown = set(item) - {"path", "start_line", "end_line", "role"}
         if unknown:
-            raise ValueError(f"locations: unsupported fields {', '.join(sorted(unknown))}")
+            raise ValueError(
+                f"locations: unsupported fields {', '.join(sorted(unknown))}"
+            )
         relative, source = relative_file(item.get("path"), repo_root)
         if (
             not relative.strip()
@@ -113,7 +151,9 @@ def normalize_locations(
         if source not in line_counts:
             line_counts[source] = len(source.read_bytes().splitlines())
         if end > line_counts[source]:
-            raise ValueError(f"line range {start}-{end} exceeds {relative}:{line_counts[source]}")
+            raise ValueError(
+                f"line range {start}-{end} exceeds {relative}:{line_counts[source]}"
+            )
         role = item.get("role")
         if not isinstance(role, str) or role not in ROLES:
             raise ValueError(f"role: unsupported value {role!r}")
@@ -155,7 +195,9 @@ def read_scope(path: Path, repo_root: Path) -> set[str]:
     crlf_evidence = any(line == "\r" for line in lines) or any(
         stripped and not literal for literal, stripped in carriage_rows.values()
     )
-    literal_evidence = any(literal and not stripped for literal, stripped in carriage_rows.values())
+    literal_evidence = any(
+        literal and not stripped for literal, stripped in carriage_rows.values()
+    )
 
     scope: set[str] = set()
     for number, line in enumerate(lines, 1):
@@ -175,7 +217,9 @@ def read_scope(path: Path, repo_root: Path) -> set[str]:
                 elif literal_evidence and not crlf_evidence:
                     pass
                 else:
-                    raise ValueError(f"in-scope file row {number}: ambiguous carriage-return paths")
+                    raise ValueError(
+                        f"in-scope file row {number}: ambiguous carriage-return paths"
+                    )
             elif not literal and crlf_evidence:
                 line = line.removesuffix("\r")
         if not line:
@@ -200,11 +244,14 @@ def normalize_candidate(
     if not any(item["path"] in scope for item in candidate_locations):
         raise ValueError("locations: expected at least one in-scope file")
     result: dict[str, Any] = {
-        "cwe_ids": cwe_ids(row),
+        "category": category(row),
         "locations": candidate_locations,
-        "summary": text_field(row, "summary"),
-        "evidence": text_field(row, "evidence"),
     }
+    candidate_tags = tags(row)
+    if candidate_tags is not None:
+        result["tags"] = candidate_tags
+    for field in TEXT_FIELDS:
+        result[field] = text_field(row, field)
     context = text_field(row, "context", required=False)
     if context is not None:
         result["context"] = context
@@ -217,7 +264,7 @@ def normalize_candidate(
 def identity(row: dict[str, Any]) -> str:
     return json.dumps(
         {
-            "cwe_ids": row["cwe_ids"],
+            "category": row["category"],
             "locations": row["locations"],
             "instance": row.get("instance"),
         },
@@ -241,11 +288,14 @@ def combine(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
         result = {
             "candidate_id": f"candidate-{candidate_id}",
-            "cwe_ids": group[0]["cwe_ids"],
+            "category": group[0]["category"],
             "locations": group[0]["locations"],
-            "summary": merged_text(group, "summary"),
-            "evidence": merged_text(group, "evidence"),
         }
+        merged_tags = sorted({tag for item in group for tag in item.get("tags", [])})
+        if merged_tags:
+            result["tags"] = merged_tags
+        for field in TEXT_FIELDS:
+            result[field] = merged_text(group, field)
         context = merged_text(group, "context")
         if context:
             result["context"] = context
@@ -257,10 +307,16 @@ def combine(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", nargs="+", required=True, help="Candidate JSONL inputs.")
+    parser.add_argument(
+        "--input", nargs="+", required=True, help="Candidate JSONL inputs."
+    )
     parser.add_argument("--out", required=True, help="Combined candidate JSONL output.")
-    parser.add_argument("--repo-root", required=True, help="Repository root for candidate paths.")
-    parser.add_argument("--in-scope-files", required=True, help="Repository-relative file list.")
+    parser.add_argument(
+        "--repo-root", required=True, help="Repository root for candidate paths."
+    )
+    parser.add_argument(
+        "--in-scope-files", required=True, help="Repository-relative file list."
+    )
     args = parser.parse_args()
     try:
         repo_root = Path(args.repo_root).expanduser().resolve(strict=True)
@@ -268,7 +324,9 @@ def main() -> None:
             raise ValueError("--repo-root: expected a directory")
         output = Path(args.out).expanduser().resolve(strict=False)
         scope_path = Path(args.in_scope_files).expanduser().resolve(strict=True)
-        inputs = sorted({Path(value).expanduser().resolve(strict=True) for value in args.input})
+        inputs = sorted(
+            {Path(value).expanduser().resolve(strict=True) for value in args.input}
+        )
         if output in inputs:
             raise ValueError("--out: must not also be an input")
         if output == scope_path:
@@ -285,13 +343,16 @@ def main() -> None:
                         row = json.loads(line)
                         if not isinstance(row, dict):
                             raise ValueError("expected a JSON object")
-                        rows.append(normalize_candidate(row, repo_root, scope, line_counts))
+                        rows.append(
+                            normalize_candidate(row, repo_root, scope, line_counts)
+                        )
                     except (ValueError, TypeError, OSError) as error:
                         raise ValueError(f"{source} row {number}: {error}") from error
         combined = combine(rows)
         output.parent.mkdir(parents=True, exist_ok=True)
         payload = "".join(
-            json.dumps(row, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n"
+            json.dumps(row, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+            + "\n"
             for row in combined
         )
         temporary: Path | None = None
@@ -310,7 +371,9 @@ def main() -> None:
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
-        print(f"Combined {len(rows)} candidate rows into {len(combined)} rows in {output}")
+        print(
+            f"Combined {len(rows)} candidate rows into {len(combined)} rows in {output}"
+        )
     except (OSError, ValueError) as error:
         print(f"normalize_candidates: {error}", file=sys.stderr)
         raise SystemExit(2) from error

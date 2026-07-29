@@ -1,4 +1,4 @@
 interface:
-  display_name: "Validation"
-  short_description: "Validate a security finding"
-  default_prompt: "Use $validation to determine whether a given security finding is valid."
+  display_name: "Bug Validation"
+  short_description: "Validate a candidate software bug"
+  default_prompt: "Use $validation to determine whether a candidate software bug is valid."

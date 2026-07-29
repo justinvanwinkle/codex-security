@@ -1,4 +1,4 @@
 interface:
-  display_name: "Security Scan"
-  short_description: "Run repository or scoped-path security scan"
-  default_prompt: "Run a Codex Security scan on this repository or scoped path using subagents. Cover all in-scope files and complete the required scan phases."
+  display_name: "Bug Scan"
+  short_description: "Scan all in-scope files for bugs"
+  default_prompt: "Use $codex-security:security-scan to run a Bug Scan on this repository or scoped path using subagents. Cover all in-scope files and complete all required bug scan phases."

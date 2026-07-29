@@ -284,7 +284,7 @@ describe("plugin runtime preparation", () => {
           "results = []",
           "for value in json.loads(sys.argv[4]):",
           "    path, source = module['relative_file'](value, root)",
-          "    candidate = {'cwe_ids': ['CWE-89'], 'locations': [{'path': value, 'start_line': 1, 'role': 'entrypoint'}], 'summary': 'Test finding', 'evidence': 'Test evidence'}",
+          "    candidate = {'category': 'incorrect-result', 'locations': [{'path': value, 'start_line': 1, 'role': 'trigger'}], 'contract_evidence': 'The result must be correct', 'trigger': 'Call the candidate', 'expected': 'The correct result', 'actual': 'The wrong result', 'consequence': 'The caller receives bad data', 'evidence': 'Test evidence'}",
           "    try:",
           "        normalized = module['normalize_candidate'](candidate, root, scope, {})",
           "        location = normalized['locations'][0]",
@@ -316,6 +316,193 @@ describe("plugin runtime preparation", () => {
       );
     },
   );
+
+  test("normalizes and deterministically merges bug candidates", async () => {
+    const root = await temporaryDirectory();
+    await writeFile(
+      join(root, "candidate.py"),
+      Array.from({ length: 8 }, (_, index) => `line ${index + 1}`).join("\n") +
+        "\n",
+    );
+    const python = Bun.which("python3") ?? Bun.which("python");
+    expect(python).not.toBeNull();
+    const pluginRoot = await bundledPluginRoot();
+    const normalizer = join(pluginRoot, "scripts", "normalize_candidates.py");
+    const roles = [
+      "trigger",
+      "contract",
+      "entrypoint",
+      "root_cause",
+      "faulty_operation",
+      "consequence",
+      "concrete_implementation",
+      "evidence",
+    ];
+    const candidate = {
+      candidate_id: "caller-controlled",
+      category: "incorrect-result",
+      tags: ["zeta", "alpha", "zeta"],
+      locations: roles.toReversed().map((role, index) => ({
+        path: "candidate.py",
+        start_line: index + 1,
+        role,
+      })),
+      contract_evidence: "The operation must preserve the value",
+      trigger: "Call the operation",
+      expected: "The value is preserved",
+      actual: "The value changes",
+      consequence: "The caller receives an incorrect value",
+      evidence: "The implementation overwrites the value",
+      context: "Reached from the public API",
+      instance: "route-a",
+    };
+    const result = Bun.spawnSync([
+      python!,
+      "-I",
+      "-B",
+      "-c",
+      [
+        "import json, pathlib, runpy, sys",
+        "module = runpy.run_path(sys.argv[1])",
+        "root = pathlib.Path(sys.argv[2])",
+        "candidate = json.loads(sys.argv[3])",
+        "scope = {'candidate.py'}",
+        "text_fields = module['TEXT_FIELDS']",
+        "def normalize(row):",
+        "    return module['normalize_candidate'](row, root, scope, {})",
+        "def validation_error(row):",
+        "    try:",
+        "        normalize(row)",
+        "    except ValueError as error:",
+        "        return str(error)",
+        "    raise AssertionError('candidate unexpectedly passed validation')",
+        "normalized = normalize(candidate)",
+        "missing_errors = {}",
+        "for field in ('category', 'locations', *text_fields):",
+        "    missing = dict(candidate)",
+        "    missing.pop(field)",
+        "    missing_errors[field] = validation_error(missing)",
+        "invalid_category = dict(candidate, category='Security')",
+        "invalid_tag_errors = []",
+        "for value in ('not-an-array', [1], [' ']):",
+        "    invalid_tag_errors.append(validation_error(dict(candidate, tags=value)))",
+        "first = dict(candidate, tags=['zeta', 'shared'])",
+        "second = dict(candidate, tags=['alpha', 'shared'])",
+        "for field in text_fields:",
+        "    first[field] = f'zeta {field}'",
+        "    second[field] = f'alpha {field}'",
+        "first['context'] = 'zeta context'",
+        "second['context'] = 'alpha context'",
+        "first = normalize(first)",
+        "second = normalize(second)",
+        "forward = module['combine']([first, second])",
+        "reverse = module['combine']([second, first])",
+        "revised = dict(candidate, tags=['changed'])",
+        "for field in text_fields:",
+        "    revised[field] = f'changed {field}'",
+        "stable_id = module['combine']([normalize(revised)])[0]['candidate_id']",
+        "other_instance = normalize(dict(candidate, instance='route-b'))",
+        "separate = module['combine']([normalized, other_instance])",
+        "print(json.dumps({",
+        "    'categories': sorted(module['CATEGORIES']),",
+        "    'normalized': normalized,",
+        "    'missing_errors': missing_errors,",
+        "    'invalid_category_error': validation_error(invalid_category),",
+        "    'invalid_tag_errors': invalid_tag_errors,",
+        "    'forward': forward,",
+        "    'reverse': reverse,",
+        "    'stable_id': stable_id,",
+        "    'separate': separate,",
+        "}))",
+      ].join("\n"),
+      normalizer,
+      root,
+      JSON.stringify(candidate),
+    ]);
+
+    expect(new TextDecoder().decode(result.stderr)).toBe("");
+    expect(result.exitCode).toBe(0);
+    const output = JSON.parse(new TextDecoder().decode(result.stdout));
+    expect(output.categories).toEqual(
+      [
+        "incorrect-result",
+        "state-consistency",
+        "data-loss-or-corruption",
+        "crash",
+        "hang-or-deadlock",
+        "concurrency",
+        "resource-leak",
+        "performance",
+        "error-handling",
+        "compatibility",
+        "configuration",
+        "serialization-or-parsing",
+        "boundary-condition",
+        "lifecycle",
+        "integration-contract",
+      ].sort(),
+    );
+    expect(output.normalized.candidate_id).toBeUndefined();
+    expect(output.normalized.tags).toEqual(["alpha", "zeta"]);
+    expect(
+      output.normalized.locations.map(
+        (location: { role: string }) => location.role,
+      ),
+    ).toEqual(roles);
+    expect(Object.keys(output.missing_errors).sort()).toEqual(
+      [
+        "category",
+        "locations",
+        "contract_evidence",
+        "trigger",
+        "expected",
+        "actual",
+        "consequence",
+        "evidence",
+      ].sort(),
+    );
+    expect(
+      Object.values(output.missing_errors).every(
+        (message) => typeof message === "string" && message.length > 0,
+      ),
+    ).toBe(true);
+    expect(output.invalid_category_error).toContain(
+      "category: unsupported value",
+    );
+    expect(output.invalid_tag_errors).toEqual([
+      "tags: expected an array",
+      "tags: expected non-empty strings",
+      "tags: expected non-empty strings",
+    ]);
+    expect(output.forward).toEqual(output.reverse);
+    expect(output.forward).toHaveLength(1);
+    const merged = output.forward[0];
+    expect(merged.tags).toEqual(["alpha", "shared", "zeta"]);
+    for (const field of [
+      "contract_evidence",
+      "trigger",
+      "expected",
+      "actual",
+      "consequence",
+      "evidence",
+    ]) {
+      expect(merged[field]).toBe(`alpha ${field}\nzeta ${field}`);
+    }
+    expect(merged.context).toBe("alpha context\nzeta context");
+    expect(merged.candidate_id).toBe(output.stable_id);
+    expect(merged.candidate_id).not.toBe("caller-controlled");
+    expect(output.separate).toHaveLength(2);
+    expect(
+      output.separate.map((item: { instance: string }) => item.instance).sort(),
+    ).toEqual(["route-a", "route-b"]);
+    expect(
+      new Set(
+        output.separate.map(
+          (item: { candidate_id: string }) => item.candidate_id,
+        ),
+      ).size,
+    ).toBe(2);
+  });
 
   test("uses a configured plugin directory directly", async () => {
     const root = await temporaryDirectory();

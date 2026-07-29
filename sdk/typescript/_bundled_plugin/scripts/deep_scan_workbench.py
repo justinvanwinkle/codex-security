@@ -1,4 +1,4 @@
-"""Persist deterministic Codex Security Deep Scan orchestration state."""
+"""Persist deterministic Codex Bugs Deep Bug Scan orchestration state."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from workbench_validation import optional_text, require_uuid
 DEEP_SCAN_WORKER_KINDS = ("setup", "discovery", "dedup")
 DEEP_SCAN_WORKER_STATUSES = ("queued", "running", "succeeded", "failed", "canceled")
 DEEP_SCAN_TERMINAL_REASONS = ("saturated", "capped")
-DEEP_SCAN_WORKFLOW_VERSION = "deep-security-scan/v1"
+DEEP_SCAN_WORKFLOW_VERSION = "deep-bug-scan/v1"
 
 
 def register_subcommands(subparsers: Any, positive_int: Callable[[str], int]) -> None:
@@ -41,7 +41,9 @@ def register_subcommands(subparsers: Any, positive_int: Callable[[str], int]) ->
     begin_deep_scan.add_argument("--scan-root")
     begin_deep_scan.add_argument("--claim-token")
     begin_deep_scan.add_argument("--available-parallelism", type=positive_int)
-    begin_deep_scan.add_argument("--workflow-version", default=DEEP_SCAN_WORKFLOW_VERSION)
+    begin_deep_scan.add_argument(
+        "--workflow-version", default=DEEP_SCAN_WORKFLOW_VERSION
+    )
 
     get_deep_scan = subparsers.add_parser("get-deep-scan")
     get_deep_scan.add_argument("--scan-id", required=True)
@@ -50,8 +52,12 @@ def register_subcommands(subparsers: Any, positive_int: Callable[[str], int]) ->
     upsert_deep_worker = subparsers.add_parser("upsert-deep-scan-worker")
     upsert_deep_worker.add_argument("--scan-id", required=True)
     upsert_deep_worker.add_argument("--worker-id", required=True)
-    upsert_deep_worker.add_argument("--kind", choices=DEEP_SCAN_WORKER_KINDS, required=True)
-    upsert_deep_worker.add_argument("--status", choices=DEEP_SCAN_WORKER_STATUSES, required=True)
+    upsert_deep_worker.add_argument(
+        "--kind", choices=DEEP_SCAN_WORKER_KINDS, required=True
+    )
+    upsert_deep_worker.add_argument(
+        "--status", choices=DEEP_SCAN_WORKER_STATUSES, required=True
+    )
     upsert_deep_worker.add_argument("--prompt-path", required=True)
     upsert_deep_worker.add_argument("--artifact-dir", required=True)
     upsert_deep_worker.add_argument("--result-manifest-path")
@@ -79,7 +85,9 @@ def register_subcommands(subparsers: Any, positive_int: Callable[[str], int]) ->
     commit_deep_dedup.add_argument("--coverage-ledger-path", required=True)
     commit_deep_dedup.add_argument("--findings-dir", required=True)
     commit_deep_dedup.add_argument("--result-manifest-path", required=True)
-    commit_deep_dedup.add_argument("--new-findings-count", type=non_negative_int, required=True)
+    commit_deep_dedup.add_argument(
+        "--new-findings-count", type=non_negative_int, required=True
+    )
 
     finish_deep_scan = subparsers.add_parser("finish-deep-scan")
     finish_deep_scan.add_argument("--scan-id", required=True)
@@ -131,7 +139,7 @@ def configure(dependencies: DeepScanDependencies) -> None:
 
 def dependencies() -> DeepScanDependencies:
     if _dependencies is None:
-        raise RuntimeError("Deep Scan workbench dependencies are not configured.")
+        raise RuntimeError("Deep Bug Scan workbench dependencies are not configured.")
     return _dependencies
 
 
@@ -189,7 +197,7 @@ def require_deep_scan_run(connection: sqlite3.Connection, scan_id: str) -> sqlit
         "SELECT * FROM deep_scan_runs WHERE scan_id = ?", (scan_id,)
     ).fetchone()
     if row is None:
-        raise SystemExit("Codex Security Deep Scan orchestration state not found.")
+        raise SystemExit("Codex Bugs Deep Bug Scan orchestration state not found.")
     return row
 
 
@@ -204,7 +212,7 @@ def require_deep_scan_ready_for_parent_completion(
     ).fetchone()
     if run is None or run["status"] != "succeeded" or run["manifest_path"] is None:
         raise SystemExit(
-            "Deep Scan discovery orchestration must finish and persist its manifest before "
+            "Deep Bug Scan discovery orchestration must finish and persist its manifest before "
             "the parent scan can be completed."
         )
 
@@ -219,7 +227,9 @@ def require_owned_scan(
         raise SystemExit("thread-id is required.")
     persisted_owner = scan["deep_scan_owner_thread_id"] or workspace["thread_id"]
     if persisted_owner != owner:
-        raise SystemExit("A scan can only be orchestrated from its owning Codex thread.")
+        raise SystemExit(
+            "A scan can only be orchestrated from its owning Codex thread."
+        )
     return scan, workspace
 
 
@@ -238,7 +248,9 @@ def deep_scan_path(
         scan_dir = require_canonical_scan_directory(Path(scan["scan_dir"]))
         resolved.relative_to(scan_dir)
     except (OSError, RuntimeError, ValueError) as exc:
-        raise SystemExit(f"{label} must be an existing path inside the scan directory.") from exc
+        raise SystemExit(
+            f"{label} must be an existing path inside the scan directory."
+        ) from exc
     if os.path.normcase(resolved) != os.path.normcase(supplied.absolute()):
         raise SystemExit(f"{label} must be a canonical non-symlink path.")
     if kind == "file" and not resolved.is_file():
@@ -396,9 +408,9 @@ def ensure_deep_scan_run(
     if existing is not None:
         return existing
     if scan["mode"] != "deep":
-        raise SystemExit("Deep Scan orchestration requires a scan in deep mode.")
+        raise SystemExit("Deep Bug Scan orchestration requires a scan in deep mode.")
     if scan["status"] != "running":
-        raise SystemExit("Only a running Deep Scan can start orchestration.")
+        raise SystemExit("Only a running Deep Bug Scan can start orchestration.")
     connection.execute(
         """
         INSERT INTO deep_scan_runs (
@@ -535,10 +547,10 @@ def begin_deep_scan_for_scan(
     require_current_continuation(
         scan,
         args.claim_token,
-        error_message="Deep Scan orchestration is owned by another continuation.",
+        error_message="Deep Bug Scan orchestration is owned by another continuation.",
     )
     if scan["mode"] != "deep":
-        raise SystemExit("Deep Scan orchestration requires a scan in deep mode.")
+        raise SystemExit("Deep Bug Scan orchestration requires a scan in deep mode.")
     existing = connection.execute(
         "SELECT scan_id FROM deep_scan_runs WHERE scan_id = ?", (scan_id,)
     ).fetchone()
@@ -554,7 +566,7 @@ def begin_deep_scan_for_scan(
         require_current_continuation(
             scan,
             args.claim_token,
-            error_message="Deep Scan orchestration is owned by another continuation.",
+            error_message="Deep Bug Scan orchestration is owned by another continuation.",
         )
         ensure_deep_scan_run(connection, scan, config, workflow_version, now())
         connection.commit()
@@ -588,7 +600,9 @@ def begin_deep_scan_for_target(
     )
     connection.execute("BEGIN IMMEDIATE")
     try:
-        existing = existing_deep_scan_for_target(connection, thread_id, target_path, scope)
+        existing = existing_deep_scan_for_target(
+            connection, thread_id, target_path, scope
+        )
         if existing is not None:
             existing_run = connection.execute(
                 "SELECT 1 FROM deep_scan_runs WHERE scan_id = ?", (existing["id"],)
@@ -598,7 +612,9 @@ def begin_deep_scan_for_target(
                 workflow_version = optional_text(args.workflow_version, maximum=256)
                 if workflow_version is None:
                     raise SystemExit("workflow-version is required.")
-                ensure_deep_scan_run(connection, existing, config, workflow_version, now())
+                ensure_deep_scan_run(
+                    connection, existing, config, workflow_version, now()
+                )
             connection.commit()
             return deep_scan_result(
                 connection,
@@ -610,7 +626,7 @@ def begin_deep_scan_for_target(
         )
         if pending_workspace is not None and not setup_ui_opt_out_enabled(connection):
             raise SystemExit(
-                "A matching Codex Security setup workspace is waiting for Start scan. "
+                "A matching Codex Bugs setup workspace is waiting for Start scan. "
                 "Finish that setup and retry with its scanId."
             )
         current_target = require_remediation_target(target_path)
@@ -644,11 +660,15 @@ def begin_deep_scan_for_target(
         if workflow_version is None:
             raise SystemExit("workflow-version is required.")
         root = (
-            Path(args.scan_root).expanduser().resolve() if args.scan_root else state_dir() / "scans"
+            Path(args.scan_root).expanduser().resolve()
+            if args.scan_root
+            else state_dir() / "scans"
         )
         target_root = (root / safe_segment(target.name)).resolve()
         if target_root == target or target in target_root.parents:
-            raise SystemExit("The scan artifact directory must be outside the selected target.")
+            raise SystemExit(
+                "The scan artifact directory must be outside the selected target."
+            )
         target_root.mkdir(parents=True, exist_ok=True)
         user_context = optional_text(args.user_context)
         workspace_id = str(uuid.uuid4())
@@ -730,7 +750,9 @@ def begin_deep_scan_for_target(
     return deep_scan_result(connection, scan_id, start_disposition="created")
 
 
-def begin_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -> dict[str, Any]:
+def begin_deep_scan(
+    connection: sqlite3.Connection, args: argparse.Namespace
+) -> dict[str, Any]:
     thread_id = optional_text(args.thread_id, maximum=512)
     if thread_id is None:
         raise SystemExit("thread-id is required.")
@@ -743,18 +765,22 @@ def begin_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) ->
     return begin_deep_scan_for_target(connection, args, thread_id)
 
 
-def get_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -> dict[str, Any]:
+def get_deep_scan(
+    connection: sqlite3.Connection, args: argparse.Namespace
+) -> dict[str, Any]:
     scan, _ = require_owned_scan(connection, args.scan_id, args.thread_id)
     return deep_scan_result(connection, scan["id"])
 
 
-def require_deep_scan_worker(connection: sqlite3.Connection, worker_id: str) -> sqlite3.Row:
+def require_deep_scan_worker(
+    connection: sqlite3.Connection, worker_id: str
+) -> sqlite3.Row:
     worker_id = require_uuid(worker_id, "worker-id")
     row = connection.execute(
         "SELECT * FROM deep_scan_workers WHERE id = ?", (worker_id,)
     ).fetchone()
     if row is None:
-        raise SystemExit("Codex Security Deep Scan worker not found.")
+        raise SystemExit("Codex Bugs Deep Bug Scan worker not found.")
     return row
 
 
@@ -764,9 +790,11 @@ def require_running_deep_scan(
     run = require_deep_scan_run(connection, scan_id)
     scan = require_scan(connection, run["scan_id"])
     if run["status"] != "running" or run["cancel_requested"]:
-        raise SystemExit("Only a running Deep Scan can update orchestration state.")
+        raise SystemExit("Only a running Deep Bug Scan can update orchestration state.")
     if scan["status"] != "running" or scan["canceled_at"] is not None:
-        raise SystemExit("Only a running scan can update Deep Scan orchestration state.")
+        raise SystemExit(
+            "Only a running scan can update Deep Bug Scan orchestration state."
+        )
     return run, scan
 
 
@@ -779,7 +807,9 @@ def require_worker_transition(current: str, requested: str) -> None:
         "canceled": {"canceled"},
     }
     if requested not in allowed[current]:
-        raise SystemExit(f"Deep Scan worker cannot transition from {current} to {requested}.")
+        raise SystemExit(
+            f"Deep Bug Scan worker cannot transition from {current} to {requested}."
+        )
 
 
 def upsert_deep_scan_worker(
@@ -807,7 +837,9 @@ def upsert_deep_scan_worker(
         )
         if not cleanup_update and not terminal_repeat:
             require_running_deep_scan(connection, scan_id)
-        prompt_path = deep_scan_path(scan, args.prompt_path, "Worker prompt path", kind="file")
+        prompt_path = deep_scan_path(
+            scan, args.prompt_path, "Worker prompt path", kind="file"
+        )
         artifact_dir = deep_scan_path(
             scan, args.artifact_dir, "Worker artifact directory", kind="directory"
         )
@@ -826,7 +858,9 @@ def upsert_deep_scan_worker(
             if args.kind == "dedup":
                 raise SystemExit("Create dedup workers with claim-deep-scan-dedup.")
             if args.status not in {"queued", "running"}:
-                raise SystemExit("A new Deep Scan worker must be queued or running.")
+                raise SystemExit(
+                    "A new Deep Bug Scan worker must be queued or running."
+                )
             if (
                 args.kind == "setup"
                 and connection.execute(
@@ -835,15 +869,21 @@ def upsert_deep_scan_worker(
                 ).fetchone()
                 is not None
             ):
-                raise SystemExit("A Deep Scan can have only one setup worker.")
+                raise SystemExit("A Deep Bug Scan can have only one setup worker.")
             attempt = (
-                args.attempt if args.attempt is not None else (1 if args.status == "running" else 0)
+                args.attempt
+                if args.attempt is not None
+                else (1 if args.status == "running" else 0)
             )
             if args.status == "running" and attempt < 1:
-                raise SystemExit("A running Deep Scan worker attempt must be at least one.")
+                raise SystemExit(
+                    "A running Deep Bug Scan worker attempt must be at least one."
+                )
             if args.kind == "discovery":
                 if run["discovery_runs_dispatched"] >= run["max_discovery_runs"]:
-                    raise SystemExit("Deep Scan maximum discovery runs has been reached.")
+                    raise SystemExit(
+                        "Deep Bug Scan maximum discovery runs has been reached."
+                    )
                 connection.execute(
                     """
                     UPDATE deep_scan_runs
@@ -879,15 +919,26 @@ def upsert_deep_scan_worker(
             return deep_scan_result(connection, scan_id)
 
         if existing["scan_id"] != scan_id or existing["kind"] != args.kind:
-            raise SystemExit("Deep Scan worker identity does not match its persisted run and kind.")
-        if existing["prompt_path"] != prompt_path or existing["artifact_dir"] != artifact_dir:
-            raise SystemExit("Deep Scan worker prompt and artifact paths are immutable.")
+            raise SystemExit(
+                "Deep Bug Scan worker identity does not match its persisted run and kind."
+            )
+        if (
+            existing["prompt_path"] != prompt_path
+            or existing["artifact_dir"] != artifact_dir
+        ):
+            raise SystemExit(
+                "Deep Bug Scan worker prompt and artifact paths are immutable."
+            )
         require_worker_transition(existing["status"], args.status)
         if terminal_repeat:
-            repeated_attempt = args.attempt if args.attempt is not None else existing["attempt"]
+            repeated_attempt = (
+                args.attempt if args.attempt is not None else existing["attempt"]
+            )
             repeated_thread_id = optional_text(args.sdk_thread_id, maximum=512)
             repeated_error = optional_text(args.error_message, maximum=2400)
-            repeated_result_path = result_manifest_path or existing["result_manifest_path"]
+            repeated_result_path = (
+                result_manifest_path or existing["result_manifest_path"]
+            )
             if (
                 repeated_attempt != existing["attempt"]
                 or repeated_result_path != existing["result_manifest_path"]
@@ -898,24 +949,38 @@ def upsert_deep_scan_worker(
                 or repeated_error is not None
                 and repeated_error != existing["error_message"]
             ):
-                raise SystemExit("Deep Scan worker terminal state is immutable.")
+                raise SystemExit("Deep Bug Scan worker terminal state is immutable.")
             connection.commit()
             return deep_scan_result(connection, scan_id)
         attempt = args.attempt if args.attempt is not None else existing["attempt"]
         if attempt < existing["attempt"]:
-            raise SystemExit("Deep Scan worker attempt cannot decrease.")
+            raise SystemExit("Deep Bug Scan worker attempt cannot decrease.")
         if args.status == "running" and attempt < 1:
-            raise SystemExit("A running Deep Scan worker attempt must be at least one.")
+            raise SystemExit(
+                "A running Deep Bug Scan worker attempt must be at least one."
+            )
         if args.kind == "dedup" and args.status == "succeeded":
-            raise SystemExit("Commit a successful dedup worker with commit-deep-scan-dedup.")
-        if args.kind == "discovery" and args.status == "succeeded" and result_manifest_path is None:
+            raise SystemExit(
+                "Commit a successful dedup worker with commit-deep-scan-dedup."
+            )
+        if (
+            args.kind == "discovery"
+            and args.status == "succeeded"
+            and result_manifest_path is None
+        ):
             result_manifest_path = existing["result_manifest_path"]
             if result_manifest_path is None:
-                raise SystemExit("A successful Deep Scan worker requires a result manifest.")
+                raise SystemExit(
+                    "A successful Deep Bug Scan worker requires a result manifest."
+                )
 
         completion_sequence = existing["completion_sequence"]
         merge_state = existing["merge_state"]
-        if args.kind == "discovery" and args.status == "succeeded" and completion_sequence is None:
+        if (
+            args.kind == "discovery"
+            and args.status == "succeeded"
+            and completion_sequence is None
+        ):
             completion_sequence = run["completion_sequence"] + 1
             merge_state = "buffered"
             connection.execute(
@@ -934,7 +999,9 @@ def upsert_deep_scan_worker(
         error_message = optional_text(args.error_message, maximum=2400)
         if error_message is None and args.status != "succeeded":
             error_message = existing["error_message"]
-        started_at = existing["started_at"] or (timestamp if args.status == "running" else None)
+        started_at = existing["started_at"] or (
+            timestamp if args.status == "running" else None
+        )
         connection.execute(
             """
             UPDATE deep_scan_workers
@@ -971,13 +1038,17 @@ def claim_deep_scan_dedup(
 ) -> dict[str, Any]:
     scan_id = require_uuid(args.scan_id, "scan-id")
     worker_id = require_uuid(args.worker_id, "worker-id")
-    input_ids = [require_uuid(value, "input-worker-id") for value in args.input_worker_id]
+    input_ids = [
+        require_uuid(value, "input-worker-id") for value in args.input_worker_id
+    ]
     if len(set(input_ids)) != len(input_ids):
         raise SystemExit("Dedup input worker IDs must be unique.")
     connection.execute("BEGIN IMMEDIATE")
     try:
         run, scan = require_running_deep_scan(connection, scan_id)
-        prompt_path = deep_scan_path(scan, args.prompt_path, "Dedup prompt path", kind="file")
+        prompt_path = deep_scan_path(
+            scan, args.prompt_path, "Dedup prompt path", kind="file"
+        )
         artifact_dir = deep_scan_path(
             scan, args.artifact_dir, "Dedup artifact directory", kind="directory"
         )
@@ -1006,7 +1077,9 @@ def claim_deep_scan_dedup(
             ):
                 connection.commit()
                 return deep_scan_result(connection, scan_id)
-            raise SystemExit("Dedup worker ID is already used by a different reducer claim.")
+            raise SystemExit(
+                "Dedup worker ID is already used by a different reducer claim."
+            )
         active_reducer = connection.execute(
             """
             SELECT 1 FROM deep_scan_workers
@@ -1015,7 +1088,7 @@ def claim_deep_scan_dedup(
             (scan_id,),
         ).fetchone()
         if active_reducer is not None:
-            raise SystemExit("Only one Deep Scan dedup worker can run at a time.")
+            raise SystemExit("Only one Deep Bug Scan dedup worker can run at a time.")
         buffered_ids = [
             row["id"]
             for row in connection.execute(
@@ -1030,7 +1103,7 @@ def claim_deep_scan_dedup(
         ]
         if input_ids != buffered_ids[: len(input_ids)]:
             raise SystemExit(
-                "A Deep Scan dedup worker must claim an ordered prefix of buffered discovery "
+                "A Deep Bug Scan dedup worker must claim an ordered prefix of buffered discovery "
                 "results in completion order."
             )
         hard_cap_singleton = (
@@ -1046,12 +1119,14 @@ def claim_deep_scan_dedup(
             ).fetchone()
             is None
         )
-        minimum_inputs = 1 if run["canonical_inventory_path"] or hard_cap_singleton else 2
+        minimum_inputs = (
+            1 if run["canonical_inventory_path"] or hard_cap_singleton else 2
+        )
         if len(input_ids) < minimum_inputs:
             raise SystemExit(
-                "The first Deep Scan dedup requires two buffered discovery results."
+                "The first Deep Bug Scan dedup requires two buffered discovery results."
                 if minimum_inputs == 2
-                else "A Deep Scan dedup requires at least one buffered discovery result."
+                else "A Deep Bug Scan dedup requires at least one buffered discovery result."
             )
         timestamp = now()
         connection.execute(
@@ -1102,7 +1177,7 @@ def commit_deep_scan_dedup(
         scan = require_scan(connection, scan_id)
         worker = require_deep_scan_worker(connection, worker_id)
         if worker["scan_id"] != scan_id or worker["kind"] != "dedup":
-            raise SystemExit("Dedup worker does not belong to this Deep Scan.")
+            raise SystemExit("Dedup worker does not belong to this Deep Bug Scan.")
         if worker["status"] == "succeeded":
             connection.commit()
             return deep_scan_result(connection, scan_id)
@@ -1140,7 +1215,10 @@ def commit_deep_scan_dedup(
             scan, args.raw_candidates_path, "Canonical raw candidates path", kind="file"
         )
         coverage_ledger_path = deep_scan_path(
-            scan, args.coverage_ledger_path, "Canonical coverage ledger path", kind="file"
+            scan,
+            args.coverage_ledger_path,
+            "Canonical coverage ledger path",
+            kind="file",
         )
         findings_dir = deep_scan_path(
             scan, args.findings_dir, "Canonical findings directory", kind="directory"
@@ -1175,7 +1253,7 @@ def commit_deep_scan_dedup(
             ]
             if changed:
                 raise SystemExit(
-                    "Deep Scan canonical artifact paths are immutable after the first dedup: "
+                    "Deep Bug Scan canonical artifact paths are immutable after the first dedup: "
                     f"{', '.join(changed)}."
                 )
         result_manifest_path = deep_scan_path(
@@ -1221,7 +1299,9 @@ def commit_deep_scan_dedup(
             (result_manifest_path, timestamp, timestamp, timestamp, worker_id),
         )
         no_new_streak = (
-            0 if args.new_findings_count > 0 else run["consecutive_no_new"] + len(inputs)
+            0
+            if args.new_findings_count > 0
+            else run["consecutive_no_new"] + len(inputs)
         )
         connection.execute(
             """
@@ -1255,19 +1335,24 @@ def commit_deep_scan_dedup(
     return deep_scan_result(connection, scan_id)
 
 
-def finish_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -> dict[str, Any]:
+def finish_deep_scan(
+    connection: sqlite3.Connection, args: argparse.Namespace
+) -> dict[str, Any]:
     scan_id = require_uuid(args.scan_id, "scan-id")
     omitted_worker_ids = [
         require_uuid(value, "omitted-worker-id") for value in args.omitted_worker_id
     ]
     if len(set(omitted_worker_ids)) != len(omitted_worker_ids):
-        raise SystemExit("Omitted Deep Scan worker IDs must be unique.")
+        raise SystemExit("Omitted Deep Bug Scan worker IDs must be unique.")
     connection.execute("BEGIN IMMEDIATE")
     try:
         run = require_deep_scan_run(connection, scan_id)
         scan = require_scan(connection, scan_id)
         manifest_path = deep_scan_path(
-            scan, args.manifest_path, "Deep Scan coordinator manifest path", kind="file"
+            scan,
+            args.manifest_path,
+            "Deep Bug Scan coordinator manifest path",
+            kind="file",
         )
         buffered_worker_ids = [
             row["id"]
@@ -1293,7 +1378,7 @@ def finish_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -
                 or not omissions_match
             ):
                 raise SystemExit(
-                    "Deep Scan terminal state is immutable; finish must exactly replay its "
+                    "Deep Bug Scan terminal state is immutable; finish must exactly replay its "
                     "terminal reason, manifest path, and omitted worker IDs."
                 )
             if run["manifest_path"] is None:
@@ -1309,14 +1394,15 @@ def finish_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -
             and run["consecutive_no_new"] < run["stop_after_no_new"]
         ):
             raise SystemExit(
-                "Deep Scan cannot finish saturated before reaching its no-new-findings threshold."
+                "Deep Bug Scan cannot finish saturated before reaching its no-new-candidates "
+                "threshold."
             )
         if (
             args.terminal_reason == "capped"
             and run["discovery_runs_dispatched"] < run["max_discovery_runs"]
         ):
             raise SystemExit(
-                "Deep Scan cannot finish capped before reaching its configured maximum."
+                "Deep Bug Scan cannot finish capped before reaching its configured maximum."
             )
         canonical_columns = (
             "canonical_inventory_path",
@@ -1330,7 +1416,9 @@ def finish_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -
             "findings_dir",
         )
         if any(run[column] is None for column in canonical_columns):
-            raise SystemExit("Deep Scan cannot finish without canonical discovery artifacts.")
+            raise SystemExit(
+                "Deep Bug Scan cannot finish without canonical discovery artifacts."
+            )
         successful_reducer = connection.execute(
             """
             SELECT 1 FROM deep_scan_workers
@@ -1340,7 +1428,9 @@ def finish_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -
             (scan_id,),
         ).fetchone()
         if successful_reducer is None:
-            raise SystemExit("Deep Scan cannot finish without a successful dedup worker.")
+            raise SystemExit(
+                "Deep Bug Scan cannot finish without a successful dedup worker."
+            )
         failed_worker = connection.execute(
             """
             SELECT 1 FROM deep_scan_workers
@@ -1350,7 +1440,7 @@ def finish_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -
             (scan_id,),
         ).fetchone()
         if failed_worker is not None:
-            raise SystemExit("Deep Scan cannot finish after a worker has failed.")
+            raise SystemExit("Deep Bug Scan cannot finish after a worker has failed.")
         active_worker = connection.execute(
             """
             SELECT 1 FROM deep_scan_workers
@@ -1360,7 +1450,7 @@ def finish_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -
             (scan_id,),
         ).fetchone()
         if active_worker is not None:
-            raise SystemExit("Deep Scan cannot finish while workers are active.")
+            raise SystemExit("Deep Bug Scan cannot finish while workers are active.")
         merging_worker = connection.execute(
             """
             SELECT 1 FROM deep_scan_workers
@@ -1370,16 +1460,20 @@ def finish_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -
             (scan_id,),
         ).fetchone()
         if merging_worker is not None:
-            raise SystemExit("Deep Scan cannot finish while discovery output is merging.")
+            raise SystemExit(
+                "Deep Bug Scan cannot finish while discovery output is merging."
+            )
         if args.terminal_reason == "capped" and omitted_worker_ids:
-            raise SystemExit("Deep Scan capped completion cannot declare omitted buffered workers.")
+            raise SystemExit(
+                "Deep Bug Scan capped completion cannot declare omitted buffered workers."
+            )
         if args.terminal_reason == "capped" and buffered_worker_ids:
             raise SystemExit(
-                "Deep Scan cannot finish capped while discovery output remains buffered."
+                "Deep Bug Scan cannot finish capped while discovery output remains buffered."
             )
         if args.terminal_reason == "saturated" and not omissions_match:
             raise SystemExit(
-                "Deep Scan saturated completion must exactly identify all buffered discovery "
+                "Deep Bug Scan saturated completion must exactly identify all buffered discovery "
                 "workers with --omitted-worker-id."
             )
         timestamp = now()
@@ -1400,7 +1494,9 @@ def finish_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -
     return deep_scan_result(connection, scan_id)
 
 
-def fail_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -> dict[str, Any]:
+def fail_deep_scan(
+    connection: sqlite3.Connection, args: argparse.Namespace
+) -> dict[str, Any]:
     scan_id = require_uuid(args.scan_id, "scan-id")
     message = optional_text(args.message, maximum=2400)
     if message is None:
@@ -1413,7 +1509,7 @@ def fail_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -> 
             deep_scan_path(
                 scan,
                 args.manifest_path,
-                "Deep Scan failure manifest path",
+                "Deep Bug Scan failure manifest path",
                 kind="file",
             )
             if args.manifest_path
@@ -1430,7 +1526,7 @@ def fail_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -> 
                 connection.commit()
                 return deep_scan_result(connection, scan_id)
             raise SystemExit(
-                "Deep Scan terminal failure state is immutable; failure status, message, "
+                "Deep Bug Scan terminal failure state is immutable; failure status, message, "
                 "manifest path, and parent failure must exactly match."
             )
         terminal_before_manifest = (
@@ -1442,9 +1538,11 @@ def fail_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -> 
         if (run["status"] != "running" and not terminal_before_manifest) or scan[
             "status"
         ] != "running":
-            raise SystemExit("Only a running Deep Scan can be failed or interrupted.")
+            raise SystemExit(
+                "Only a running Deep Bug Scan can be failed or interrupted."
+            )
         if run["manifest_path"] not in {None, manifest_path}:
-            raise SystemExit("Deep Scan coordinator manifest path is immutable.")
+            raise SystemExit("Deep Bug Scan coordinator manifest path is immutable.")
         timestamp = now()
         connection.execute(
             """
@@ -1465,7 +1563,9 @@ def fail_deep_scan(connection: sqlite3.Connection, args: argparse.Namespace) -> 
             (message, timestamp, timestamp, scan_id),
         )
         if parent_update.rowcount != 1:
-            raise SystemExit("Deep Scan failure could not be persisted to its parent scan.")
+            raise SystemExit(
+                "Deep Bug Scan failure could not be persisted to its parent scan."
+            )
         connection.execute(
             "UPDATE scan_progress SET updated_at = ? WHERE scan_id = ?",
             (timestamp, scan_id),
@@ -1495,7 +1595,9 @@ def fail_from_parent_scan(
     cancel_active_workers(connection, scan_id, timestamp)
 
 
-def cancel_from_parent_scan(connection: sqlite3.Connection, scan_id: str, timestamp: str) -> None:
+def cancel_from_parent_scan(
+    connection: sqlite3.Connection, scan_id: str, timestamp: str
+) -> None:
     connection.execute(
         """
         UPDATE deep_scan_runs
@@ -1508,7 +1610,9 @@ def cancel_from_parent_scan(connection: sqlite3.Connection, scan_id: str, timest
     cancel_active_workers(connection, scan_id, timestamp)
 
 
-def cancel_active_workers(connection: sqlite3.Connection, scan_id: str, timestamp: str) -> None:
+def cancel_active_workers(
+    connection: sqlite3.Connection, scan_id: str, timestamp: str
+) -> None:
     connection.execute(
         """
         UPDATE deep_scan_workers

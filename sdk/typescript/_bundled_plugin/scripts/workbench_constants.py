@@ -6,18 +6,18 @@ MODES = ("diff", "standard", "deep")
 DIFF_TARGET_KINDS = ("working_tree", "commit", "range")
 PHASES = (
     "preflight",
-    "threat_model",
+    "behavior_model",
     "discovery",
     "validation",
-    "attack_path",
+    "consequence_analysis",
     "reporting",
 )
 PHASE_PROGRESS_UNITS = (
     "checks",
-    "threat_surfaces",
+    "behavior_surfaces",
     "review_receipts",
-    "candidate_findings",
-    "validated_findings",
+    "candidate_bugs",
+    "validated_bugs",
     "report_artifacts",
 )
 FINDING_PRIORITIES = ("p0", "p1", "p2", "p3")
@@ -51,8 +51,8 @@ FINDINGS_RESULT_LIMIT = 20
 FINDINGS_PAGE_MAX = 20
 FINDING_DETAILS_PREVIEW_BYTES = 16_000
 FINDING_ROOT_CAUSE_PREVIEW_BYTES = 2_000
-FINDING_VALIDATION_PREVIEW_BYTES = 3_000
-FINDING_ATTACK_PATH_PREVIEW_BYTES = 4_000
+FINDING_REPRODUCTION_PREVIEW_BYTES = 3_000
+FINDING_BEHAVIOR_PREVIEW_BYTES = 4_000
 FINDING_CODE_EVIDENCE_LIMIT = 4
 FINDING_CODE_EVIDENCE_SNIPPET_BYTES = 1_500
 FINDING_EVIDENCE_EXCERPT_BYTES = 8_000

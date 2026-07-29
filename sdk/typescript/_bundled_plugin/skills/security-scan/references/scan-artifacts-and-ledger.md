@@ -1,85 +1,117 @@
 # Scan Artifacts And Ledger
 
-Use this reference whenever the scan needs auditable candidate coverage or a scoped file-review worklist.
+Use this reference whenever a bug scan needs auditable candidate coverage or a scoped file-review worklist.
 
 ## Artifact Requirements
 
-- Load the per-scan threat model path from `../../../references/scan-artifacts.md` as the repo-specific threat-model source of truth.
-- Use the artifact paths from `../../../references/scan-artifacts.md` for `seed_research.md`, `deep_review_input.jsonl` when a scoped file-review worklist is needed, `work_ledger.jsonl` when a scoped file-review worklist is needed, `raw_candidates.jsonl` when multiple file-review results are aggregated, `dedupe_report.md` and `deduped_candidates.jsonl` when cross-file dedupe is needed, and per-finding `05_findings/<candidate_id>/candidate_ledger.jsonl`.
+- Load the per-scan behavior model path from `../../../references/scan-artifacts.md` as the repository-specific behavior-model authority.
+- Use the artifact paths from `../../../references/scan-artifacts.md` for `behavior_research.md`, `deep_review_input.jsonl` and `work_ledger.jsonl` when a scoped file-review worklist is needed, `raw_candidates.jsonl` when multiple file-review results are aggregated, `dedupe_report.md` and `deduped_candidates.jsonl` when cross-file dedupe is needed, and per-candidate `05_findings/<candidate_id>/candidate_ledger.jsonl`.
 
 ## Seed Research
 
-- First capture user-provided scope hints such as CVE/GHSA/advisory identifiers, package versions, named vulnerability families, or release/security-test references.
-- When the user request or scan context includes CVE, GHSA, advisory, issue, release, package-version, or explicit vulnerability-family identifiers, run an advisory seed pass before deep frontier scanning and save it to the advisory seed research path from `../../../references/scan-artifacts.md`.
-- Use authoritative advisory text, project security notes, release notes, fix commits, pull requests, issue trackers, and security tests when network access or local history is available. Record the sources searched, candidate files/functions/classes/hunks, expected vulnerable behavior, and any failed lookup attempts.
-- Treat those candidates as seed rows only: validate the vulnerable behavior against the checked-out repository before reporting. Do not let the seed lane replace the scan's primary scope.
-- When CVE/advisory context has a generic or unhelpful category, prioritize advisory, fix-commit, release-note, and security-test lookup before broad sink hotspot scanning. If external lookup is unavailable or inconclusive, run a local regression-seed pass over project-specific protocol, parser, validator, and utility names plus the CVE/advisory terms; do not assume obvious REST/upload/XML hotspots are the intended security regression.
-- When the seed pass or local search opens a candidate file, class, package, or hunk, create an exact seed-target row for that area before opportunistic same-family scanning. Run a short seed-first triage over that file/package and its immediate shared helper or caller chain, then close the row as `reportable`, `suppressed`, `not_applicable`, or `deferred`. A more obvious neighboring issue can be reported too, but it does not replace the seed-target row.
-- Keep every user/advisory/tag-seeded boundary package or class family open until that exact area is closed as `reportable`, `suppressed`, `not_applicable`, or `deferred`. A broader same-family finding in a neighboring parser, auth flow, deserializer, or template engine does not implicitly close the seeded row.
-- In advisory-led scans, treat the advisory, fix hunk, release note, or security test as evidence for the intended root cause, not as an exclusivity filter and not as a bare finding. Keep the exact seed row open until checked-out repository evidence independently supports or disproves the same source, broken control, and impact tuple.
+- First capture user-provided scope hints such as issue identifiers, named regressions, fix commits or pull requests, failing or regression tests, release notes, changelog entries, package versions, and affected behavior.
+- When the request or scan context includes issue, regression, fix, test, release, or package-version identifiers, run a seed pass before broad discovery and save it to the behavior-research path from `../../../references/scan-artifacts.md`.
+- Use issue reports, project notes, release notes, changelogs, fix commits, pull requests, tests, and local history when available. Record the references checked, candidate files/functions/classes/hunks, expected behavior, suspected regression, and failed lookup attempts.
+- Treat the resulting targets as seed rows only. Establish the checked-out repository's contract, trigger, fault, and consequence before creating a candidate. Seed research does not replace the scan's primary scope.
+- If a seed is generic or its expected behavior is unclear, prioritize its issue discussion, fix diff, release note, and tests before broad bug-pattern scanning. If those references are unavailable or inconclusive, run a bounded local search using the seed terms and project-specific component, protocol, parser, state-machine, or utility names.
+- When research opens a candidate file, class, package, test, or hunk, create an exact seed-target row before opportunistic related scanning. Review that target and its immediate shared helper or caller chain, then close the seed row as `confirmed`, `rejected`, `not_applicable`, or `deferred` with evidence.
+- Keep every seeded package, class family, operation, and behavior open until that exact area is closed. A clearer neighboring bug does not close the seeded row.
+- Treat issue text, a fix hunk, a release note, or a test as evidence of intended behavior, not as an exclusive search boundary and not as a bug by itself. Preserve the seed identity through raw candidates, normalized candidates, dedupe, validation, consequence analysis, and final coverage.
+
+## Exact Candidate Shape
+
+Every raw candidate must use exactly the shape accepted by `normalize_candidates.py`:
+
+- `category`: one of `incorrect-result`, `state-consistency`, `data-loss-or-corruption`, `crash`, `hang-or-deadlock`, `concurrency`, `resource-leak`, `performance`, `error-handling`, `compatibility`, `configuration`, `serialization-or-parsing`, `boundary-condition`, `lifecycle`, or `integration-contract`.
+- optional `tags`: an array of nonempty strings.
+- `locations`: a nonempty array of objects containing repository-relative `path`, positive `start_line`, optional positive `end_line`, and `role`. Roles are exactly `trigger`, `contract`, `entrypoint`, `root_cause`, `faulty_operation`, `consequence`, `concrete_implementation`, or `evidence`.
+- `contract_evidence`: nonempty text identifying evidence for intended behavior.
+- `trigger`: nonempty text describing the concrete supported input, state, ordering, environment, lifecycle point, or operation.
+- `expected`: nonempty text describing the behavior required by the contract.
+- `actual`: nonempty text describing the faulty operation or implementation behavior that conflicts with the contract.
+- `consequence`: nonempty text describing the observable incorrect output, state, timing, resource use, or system effect.
+- `evidence`: nonempty text connecting the contract, trigger, fault, and consequence.
+- optional `context`: nonempty supporting text, including seed identity or diff causality when applicable.
+- optional `instance`: a nonempty stable label separating independently triggerable bugs with otherwise matching identity.
+- optional `candidate_id`: accepted only as compatibility input; normalization assigns the stable candidate id.
+
+No other fields are accepted in raw candidates. `end_line` defaults to `start_line`; every file and line range must exist, and at least one location must be in scope. Do not add validation, consequence analysis, priority, remediation, or arbitrary metadata before normalization.
 
 ## Subagent Requirements
 
-- When a scan uses subagent-dispatch phases and subagents are available in the current tool set, use subagents for those phases.
-- For exhaustive repository-wide, scoped-path, and diff scans, explicit invocation of the applicable top-level exhaustive scan workflow is the required user authorization for these subagent-dispatch phases. For other scan modes, use subagents only when the applicable top-level workflow or the user has authorized them.
-- For JSONL worklist phases, spawn no more workers than the runtime's usable slots, wait for their concrete worker ids, validate each result, and then refill available slots. If a spawn is rejected, have the parent complete the unstarted work without narrowing coverage. On native v2, spawn self-contained workers with `fork_turns=none`; use `interrupt_agent` only to stop a still-running worker before a retry. Do not use CSV, batch-import, or fanout shortcuts.
-- Immediately after each delegated file-review, validation, or attack-path dispatch, emit `CODEX_SECURITY_WORKER_STATUS {"phase":"file_review","planned":6,"started":3}` with the actual phase and worker counts, including when no worker starts. Do not include worker ids, paths, prompts, errors, or other fields.
-- File-review-subagent ownership: one file-review subagent owns one `deep_review_input.jsonl` row or one very small tightly coupled shard, max 5 files, and returns full-file receipts plus pre-dedupe finding objects for that assignment.
-- File-review subagents are read-only with respect to the target code under review, but they are allowed and expected to write scan artifacts under the resolved numbered artifact directories, including `<discovery_dir>/work_ledger.jsonl`, raw candidate snippets in `<discovery_dir>/raw_candidates.jsonl`, and per-candidate ledger receipts under `<findings_dir>/<candidate_id>/` when those artifact paths are provided in the prompt.
-- Validation-subagent ownership: one validation subagent owns one candidate finding, one deduped candidate, or one repository coverage-ledger row that needs validation closure. It writes or returns validation artifacts, the visible validation report update, and the validation candidate-ledger receipt for that assignment.
-- Attack-path-subagent ownership: one attack-path subagent owns one validated candidate finding or one reportable/deferred validation closure row. It writes or returns attack-path facts, severity/policy analysis, the visible attack-path report update, and the attack-path candidate-ledger receipt for that assignment.
-- Parent-agent ownership: the parent agent owns `deep_review_input.jsonl` generation, bounded subagent dispatch, work-ledger and candidate-ledger reconciliation, aggregation of subagent outputs, cross-file dedupe when needed, and final scan closure.
-- Subagent prompts must carry the exact current scan instructions they are expected to follow. Do not rely on the subagent implicitly inheriting this skill, another phase skill, previous parent context, or a summarized reference name.
+- When a scan uses delegated phases and subagents are available in the current tool set, use subagents for those phases.
+- For exhaustive repository-wide, scoped-path, and diff scans, explicit invocation of the applicable top-level exhaustive workflow authorizes these delegated phases. For other modes, delegate only when the applicable top-level workflow or the user authorizes it.
+- For JSONL worklist phases, spawn no more workers than the runtime's usable slots, wait for concrete worker ids, validate each result, and refill available slots. If a spawn is rejected, the parent must complete the unstarted work without narrowing coverage. On native v2, spawn self-contained workers with `fork_turns=none`; use `interrupt_agent` only to stop a still-running worker before retrying. Do not use CSV, batch-import, or fanout shortcuts.
+- Immediately after each delegated file-review, validation, or consequence-analysis dispatch, emit `CODEX_SECURITY_WORKER_STATUS {"phase":"file_review","planned":6,"started":3}` with the actual phase and worker counts, including when no worker starts. The allowed phases here are `file_review`, `validation`, and `consequence_analysis`. Do not include worker ids, paths, prompts, errors, or other fields.
+- File-review ownership: one worker owns one `deep_review_input.jsonl` row or one tightly coupled shard of at most 5 files. It returns full-file receipts and pre-dedupe candidate objects for that assignment.
+- File-review workers are read-only with respect to target code, but may and should write scan artifacts under the resolved numbered artifact directories, including `<discovery_dir>/work_ledger.jsonl`, `<discovery_dir>/raw_candidates.jsonl`, and per-candidate receipts under `<findings_dir>/<candidate_id>/` when those paths are supplied.
+- Validation ownership: one worker owns one candidate, one deduped candidate, or one coverage-ledger row requiring validation closure. It writes or returns validation evidence, the visible report update when required, and the validation candidate-ledger receipt for that assignment. Its disposition is exactly `confirmed`, `rejected`, `not_applicable`, or `deferred`.
+- Consequence-analysis ownership: one worker owns one validation-`confirmed` or validation-`deferred` candidate. It writes or returns triggerability, execution path, consequence, affected scope, counterevidence, proof gap, priority facts when supported, the visible report update when required, and the consequence-analysis candidate-ledger receipt for that assignment.
+- Parent ownership: the parent owns `deep_review_input.jsonl` generation, bounded dispatch, work-ledger and candidate-ledger reconciliation, aggregation, cross-file dedupe when needed, and final scan closure.
+- Subagent prompts must contain the exact current scan instructions needed for the assignment. Do not rely on implicit inheritance of this skill, another phase skill, previous parent context, or a summarized reference name.
 
-### File-Review Subagent Handoff
+### File-Review Handoff
 
-The parent agent should give each file-review subagent enough concrete context to execute its assigned row without relying on implicit parent context. Keep the prompt concise, but include:
+Give each file-review worker enough concrete context to execute without implicit parent context. Include:
 
-- the assigned `deep_review_input.jsonl` row or tiny shard
-- the scan target, scan mode, `repo_name`, `scan_id`, `artifacts_dir`, the relevant numbered artifact directories, and per-scan threat model path or summary
-- the writable artifact paths for `<discovery_dir>/work_ledger.jsonl`, `<discovery_dir>/raw_candidates.jsonl`, and per-candidate ledger receipts under `<findings_dir>/<candidate_id>/`
-- any user-provided comparison or seed artifact that should affect coverage, such as an HTML/markdown report, prior security-review output, advisory text, CVE/GHSA, release note, issue, or separate audit directory
-- the expectation to read assigned files in full, read only the supporting files needed for concrete findings, and return or write full-file receipts, raw candidates, suppressions/deferred rows, and ledger receipts
+- the assigned `deep_review_input.jsonl` row or tightly coupled shard
+- the target, mode, `repo_name`, `scan_id`, `artifacts_dir`, relevant numbered artifact directories, and per-scan behavior model path or summary
+- writable paths for `<discovery_dir>/work_ledger.jsonl`, `<discovery_dir>/raw_candidates.jsonl`, and per-candidate receipts under `<findings_dir>/<candidate_id>/`
+- every applicable issue, regression, fix, test, release, prior bug report, or separate comparison artifact seed
+- the exact candidate shape above
+- instructions to read every assigned file in full, read only supporting files needed for concrete candidates, and return or write full-file receipts, raw candidates, rejected/deferred seed closures, and ledger receipts
 
-The parent agent must reject or re-prompt any file-review subagent result that lacks full-file receipts, omits source/control/sink/impact for candidates, omits candidate-local validation or attack-path facts for reported candidates, or returns only "no bugs found" without closing the assigned row with evidence.
+Reject or re-prompt a result that lacks full-file receipts, omits contract/trigger/fault/consequence evidence from a candidate, violates the exact candidate shape, omits candidate-local validation or consequence facts when required by the workflow, or says only "no bugs found" without closing the assigned row with evidence.
 
-### Validation And Attack-Path Subagent Handoff
+### Validation And Consequence-Analysis Handoff
 
-After discovery and dedupe, divide validation and attack-path work across subagents when multiple candidates or coverage-ledger rows need closure and subagents are available under the resolved scan authorization.
+After discovery and dedupe, divide validation and consequence-analysis work across workers when multiple candidates or coverage rows need closure and delegation is available under the resolved authorization.
 
-For validation subagents, include the candidate or ledger row, discovery evidence, relevant raw/deduped candidate ids, affected files, threat-model context, validation artifact/report paths, and the candidate-ledger path that needs the validation receipt. The validation subagent should preserve or suppress the assigned instance only; it does not own final report assembly or unrelated candidates.
+- For validation, include the candidate or ledger row, discovery evidence, raw and deduped candidate ids, seed identity, affected files, behavior-model context, validation artifact/report paths, and candidate-ledger path. Preserve or reject only the assigned instance; final assembly and unrelated candidates remain parent-owned.
+- Validation must establish or disprove the intended contract, concrete supported trigger, exact fault, observable consequence, and supported reachability. Record method, evidence, counterevidence, exact proof gap, confidence, regression-test condition when confirmed, and one disposition: `confirmed`, `rejected`, `not_applicable`, or `deferred`.
+- For consequence analysis, include the validated candidate, validation report or summary, exact contract/trigger/root-cause/faulty-operation/consequence locations, behavior-model context, consequence report path, and candidate-ledger path. Produce triggerability, causal execution path, affected scope, counterevidence, proof gap, and a `confirmed`, `rejected`, or `deferred` decision for only that instance.
+- A consequence-`confirmed` candidate requires `priority` with exactly `level` (`p0`, `p1`, `p2`, or `p3`), `impact` (`catastrophic`, `major`, `moderate`, or `minor`), `frequency` (`common`, `occasional`, `rare`, or `unknown`), `scope` (`widespread`, `bounded`, or `single_case`), `recoverability` (`irreversible`, `operator_action`, `user_action`, or `automatic`), `rationale`, and `changeConditions`. A rejected row has no priority. A deferred row may have provisional priority only when every included dimension is evidence-backed.
 
-For attack-path subagents, include the validated candidate or validation closure row, validation report path or summary, affected root-control and sink lines, threat-model context, attack-path report path, and the candidate-ledger path that needs the attack-path receipt. The attack-path subagent should produce reachability, counterevidence, severity/policy analysis, and final reportability facts for the assigned instance only.
-
-The parent agent must reconcile validation and attack-path subagent outputs before final reporting. Do not finalize while any reportable, suppressed, not_applicable, or deferred candidate/ledger row lacks the required receipt or explicit proof-gap reason.
+The parent must reconcile all validation and consequence-analysis outputs before final reporting. Do not finalize while any candidate or coverage row lacks its required receipt or an explicit deferred proof-gap reason.
 
 ## Scoped Deep Review
 
-- Use `deep_review_input.jsonl` as the canonical scoped deep-review worklist for every diff-scoped, repository-wide, and scoped-path scan.
-- For diff-scoped scans, generate `rank_input.jsonl` deterministically from changed source-like files with `<python_command> <plugin_dir>/scripts/generate_rank_input.py make-diff-rank-input --repo <repo_root> --base <base> --mode revisions --head <head> --out <discovery_dir>/rank_input.jsonl` for PR, commit, and branch diffs, or `<python_command> <plugin_dir>/scripts/generate_rank_input.py make-diff-rank-input --repo <repo_root> --base <base> --mode local-patch --out <discovery_dir>/rank_input.jsonl` for a local patch, then copy every row into `deep_review_input.jsonl` with `<python_command> <plugin_dir>/scripts/generate_rank_input.py copy-deep-review-input --rank-input <discovery_dir>/rank_input.jsonl --out <discovery_dir>/deep_review_input.jsonl`.
-- Diff-scoped scans do not rank or drop changed files before deep review. Every row in diff `rank_input.jsonl` must be copied into `deep_review_input.jsonl` and receive a full-file review receipt.
-- Add directly supporting files required to understand the changed security behavior only when repository evidence shows they are needed; record the add-back reason in the work ledger or per-file result.
-- For repository-wide and scoped-path scans, `deep_review_input.jsonl` is selected from the ranked in-scope inventory.
-- Deep-review every file selected into `deep_review_input.jsonl`.
-  - Use `<discovery_dir>/work_ledger.jsonl` as the append-only record of claims and completions, and reconcile it against `deep_review_input.jsonl` so rows are not skipped or double-counted.
-  - Use subagents when available under the resolved scan authorization.
-    - A file-review subagent must read every assigned file in full, update the ledger receipt for those files, and return the raw finding results for that assignment.
-    - When a file-review subagent finds a plausible finding in its assigned file or shard, that same subagent should carry that finding through candidate-local validation and candidate-local attack-path analysis before handing it back. The raw result should include the source or privileged boundary, closest relevant control, sink or broken control, impact, validation method/evidence or exact proof gap, attack-path facts, and disposition.
-    - A file-review subagent may read the minimum supporting files needed to validate or explain a finding it discovered, but it does not own unrelated rows or final scan closure.
-  - If subagents are not available, iterate through `deep_review_input.jsonl` yourself with the same full-file standard.
-  - A file is not covered because it appeared in searches. It is covered only when the responsible subagent or parent agent returns a receipt showing the file was read in full.
-  - Record file-level completion, disposition, and a concise evidence note in `<discovery_dir>/work_ledger.jsonl`; do not create a separate per-file findings directory.
-  - Append normalized, pre-dedupe candidate objects to `<discovery_dir>/raw_candidates.jsonl` when multiple file-review results are being aggregated or cross-file dedupe is needed.
-  - Do not stop until every `deep_review_input.jsonl` row has a completion receipt.
+- Use `deep_review_input.jsonl` as the canonical scoped worklist for every diff-scoped, repository-wide, and scoped-path deep review.
+- For revision diffs, generate `rank_input.jsonl` deterministically from changed source-like files with `<python_command> <plugin_dir>/scripts/generate_rank_input.py make-diff-rank-input --repo <repo_root> --base <base> --mode revisions --head <head> --out <discovery_dir>/rank_input.jsonl`. For a local patch, use `<python_command> <plugin_dir>/scripts/generate_rank_input.py make-diff-rank-input --repo <repo_root> --base <base> --mode local-patch --out <discovery_dir>/rank_input.jsonl`. Then copy every row with `<python_command> <plugin_dir>/scripts/generate_rank_input.py copy-deep-review-input --rank-input <discovery_dir>/rank_input.jsonl --out <discovery_dir>/deep_review_input.jsonl`.
+- Diff scans do not rank or drop changed files before review. Every diff `rank_input.jsonl` row must appear in `deep_review_input.jsonl` and receive a full-file receipt.
+- Add only directly supporting files needed to establish changed behavior, contract, trigger, fault, or consequence. Record each add-back reason in the work ledger or file result.
+- For repository-wide and scoped-path scans, select `deep_review_input.jsonl` from the ranked in-scope inventory, then review every selected file.
+- Use `<discovery_dir>/work_ledger.jsonl` as the append-only record of assignments and completions. Reconcile it against `deep_review_input.jsonl` so no row is skipped or double-counted.
+- A worker must read each assigned file in full, append a receipt, and return the raw candidate results for the assignment. Finding one bug does not complete the file.
+- When a worker finds a plausible candidate, carry it through candidate-local validation and candidate-local consequence analysis before handoff when the active workflow requires those local phases. Include contract evidence, trigger, expected and actual behavior, exact fault, consequence, validation evidence or proof gap, consequence facts, and disposition.
+- A worker may read the minimum supporting files needed to validate or explain its candidate, but does not own unrelated rows or final closure.
+- If subagents are unavailable, the parent must process `deep_review_input.jsonl` to the same full-file standard.
+- Search hits do not establish coverage. A file is covered only by a receipt showing that the responsible worker or parent read it in full.
+- Record completion, disposition, and concise evidence in `<discovery_dir>/work_ledger.jsonl`; do not create a separate per-file candidate directory.
+- Append normalized-shape, pre-dedupe candidate objects to `<discovery_dir>/raw_candidates.jsonl` when aggregating multiple review results or performing cross-file dedupe.
+- Continue until every `deep_review_input.jsonl` row has a completion receipt.
 
-## Candidate Finding Coverage
+## Candidate Coverage And Dedupe
 
-- Track candidate-finding coverage separately from file coverage.
-  - Use `<findings_dir>/<candidate_id>/candidate_ledger.jsonl` as the append-only record for each candidate finding.
-  - Every candidate finding must have a stable candidate id plus candidate-ledger receipts for discovery, validation, and attack-path analysis before final reporting.
-  - When the finding is emitted during a scoped file-review pass, candidate-local validation and candidate-local attack-path analysis should be recorded before the finding is eligible for cross-file dedupe.
-  - Validation coverage must record the validation method, evidence or exact proof gap, and disposition for that candidate finding.
-  - Attack-path coverage must record the source or privileged boundary, closest relevant control, sink or broken control, impact path, and severity-relevant facts for that candidate finding.
-  - A candidate finding is not covered because it appears in a report or `raw_candidates.jsonl`. It is covered only when its candidate ledger shows the required receipts, or an explicit deferred reason for the missing proof.
-- When multiple raw candidate streams need cross-file dedupe, dedupe only after the relevant candidate ledgers prove the required coverage. Write `<reconciliation_dir>/dedupe_report.md` and `<reconciliation_dir>/deduped_candidates.jsonl`, preserving independently reachable sibling instances.
-- Dedupe must preserve candidate-ledger traceability: every deduped candidate must list the raw candidate ids and per-finding candidate ledgers it absorbed, and independently reachable sibling instances must remain separate.
+- Track candidate coverage separately from file coverage in `<findings_dir>/<candidate_id>/candidate_ledger.jsonl`.
+- Every candidate needs a stable id and a discovery receipt. It also needs validation and consequence-analysis receipts whenever those phases apply before final reporting.
+- Validation receipts record method, evidence, counterevidence, exact proof gap, confidence, regression-test condition when confirmed, and disposition `confirmed`, `rejected`, `not_applicable`, or `deferred`.
+- Validation-`confirmed` and validation-`deferred` candidates require consequence-analysis closure. Record triggerability, execution path, consequence, affected scope, counterevidence, proof gap, decision, and priority when supported. Validation-`rejected` and validation-`not_applicable` rows do not enter consequence analysis.
+- A report mention or `raw_candidates.jsonl` row does not establish candidate coverage. The candidate ledger must contain every required receipt or an explicit deferred reason for missing proof.
+- When multiple raw streams require cross-file dedupe, dedupe only after their ledgers establish required coverage. Write `<reconciliation_dir>/dedupe_report.md` and `<reconciliation_dir>/deduped_candidates.jsonl`.
+- Dedupe by the normalizer's identity: category, normalized locations, and optional instance. Merge duplicate evidence for the same failure tuple, but preserve independently triggerable sibling instances.
+- Preserve seed traceability. Record applicable seed rows in each raw candidate's supported `context` field and candidate ledger; every deduped candidate must retain those references and list the raw candidate ids and candidate ledgers it absorbed.
+
+## Parent Reconciliation
+
+Before final closure, the parent must verify all of the following:
+
+- every `deep_review_input.jsonl` row has exactly one accepted full-file completion receipt in `work_ledger.jsonl`
+- every seed-target row is closed as `confirmed`, `rejected`, `not_applicable`, or `deferred` with evidence and remains traceable through any resulting candidate
+- every raw candidate maps to a normalized or deduped candidate, or has an explicit rejected/not-applicable reconciliation record
+- every candidate preserves exact instance identity, locations, seed references, and absorbed raw ids through dedupe
+- every candidate ledger has discovery and validation closure, plus consequence-analysis closure for validation-`confirmed` and validation-`deferred` rows
+- every deferred row names the exact proof gap and the minimal deciding step
+- no independently triggerable sibling was collapsed and no neighboring bug implicitly closed a seeded row
+
+Final reporting may begin only after work coverage, candidate coverage, seed coverage, dedupe, and required phase receipts reconcile without unexplained gaps.

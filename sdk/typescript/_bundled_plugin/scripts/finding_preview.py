@@ -10,16 +10,12 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from workbench_constants import (
-    FINDING_ATTACK_PATH_PREVIEW_BYTES as FINDING_BEHAVIOR_PREVIEW_BYTES,
-)
-from workbench_constants import (
+    FINDING_BEHAVIOR_PREVIEW_BYTES,
     FINDING_CODE_EVIDENCE_LIMIT,
     FINDING_CODE_EVIDENCE_SNIPPET_BYTES,
     FINDING_DETAILS_PREVIEW_BYTES,
+    FINDING_REPRODUCTION_PREVIEW_BYTES,
     FINDING_ROOT_CAUSE_PREVIEW_BYTES,
-)
-from workbench_constants import (
-    FINDING_VALIDATION_PREVIEW_BYTES as FINDING_REPRODUCTION_PREVIEW_BYTES,
 )
 
 

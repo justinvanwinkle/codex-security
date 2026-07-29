@@ -1,4 +1,4 @@
 interface:
-  display_name: "Security Diff Scan"
-  short_description: "Run security review on a Git diff"
-  default_prompt: "Run a Codex Security diff scan on this PR, commit, branch diff, or working-tree patch. Cover all in-scope changed files and complete the required scan phases."
+  display_name: "Bug Diff Scan"
+  short_description: "Scan all in-scope changed files for bugs"
+  default_prompt: "Use $codex-security:security-diff-scan to run a Bug Diff Scan on this PR, commit, branch diff, or working-tree patch. Cover all in-scope changed files and complete all required bug diff scan phases."

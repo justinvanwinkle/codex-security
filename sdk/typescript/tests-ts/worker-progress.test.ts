@@ -116,6 +116,18 @@ describe("worker progress events", () => {
         ),
       ),
     ).toEqual({ kind: "dispatch", phase: "ranking", planned: 6, started: 0 });
+    expect(
+      workerStatusFromEvent(
+        messageEvent(
+          'CODEX_SECURITY_WORKER_STATUS {"phase":"consequence_analysis","planned":2,"started":1}',
+        ),
+      ),
+    ).toEqual({
+      kind: "dispatch",
+      phase: "consequence_analysis",
+      planned: 2,
+      started: 1,
+    });
   });
 
   test("ignores unrelated, malformed, conflicting, or oversized events", () => {
@@ -162,6 +174,9 @@ describe("worker progress events", () => {
       ),
       messageEvent(
         'CODEX_SECURITY_WORKER_STATUS {"phase":"discovery","planned":2,"started":1}',
+      ),
+      messageEvent(
+        'CODEX_SECURITY_WORKER_STATUS {"phase":"attack_path","planned":2,"started":1}',
       ),
       messageEvent(
         'CODEX_SECURITY_WORKER_STATUS {"phase":"ranking","planned":2,"started":1,"path":"/repository"}',

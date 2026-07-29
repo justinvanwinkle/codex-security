@@ -1,164 +1,233 @@
-# Completed Scan Contract
+# Completed Bug Scan Contract
 
-This contract defines the canonical machine-readable documents for completed scans and their readable markdown report projection.
+This contract defines the canonical machine-readable documents for completed Codex Bugs scans. The schemas in `../schemas/` are authoritative.
 
 ## Canonical Documents
 
-A completed semantic bundle contains these files under `<scan_dir>`:
+A completed bundle contains these UTF-8 JSON files under `<scan_dir>`:
 
-- `scan-manifest.json`: immutable completed-scan receipt after finalization
-- `findings.json`: semantic finding records for the completed scan
-- `coverage.json`: structured coverage summary with detailed receipt references
+- `scan-manifest.json`: immutable completed-scan receipt
+- `findings.json`: confirmed canonical bug records
+- `coverage.json`: structured behavioral coverage and unresolved-work summary
 
-Canonical UTF-8 document sizes are bounded consistently by the producer and SDK: `scan-manifest.json` is limited to 16 MiB, `findings.json` to 128 MiB, and `coverage.json` to 32 MiB. Finalization rejects oversized inputs or generated documents before sealing or changing scan outputs. Keep detailed evidence in scan-local artifacts and reference it from the canonical summaries.
+The producer and SDK bound canonical sizes consistently: 16 MiB for `scan-manifest.json`, 128 MiB for `findings.json`, and 32 MiB for `coverage.json`. Keep detailed evidence in scan-local artifacts and reference it from canonical summaries.
 
-Optional structured finding details used by rich consumers are documented in `finding-detail-fields.md`. They remain part of each semantic finding record, not a projection parsed from a readable report.
+The generated `report.md`, SARIF, CSV, detailed bug write-ups, and reliability documents are projections. They are not semantic inputs and are not part of the canonical seal. Mutable triage, lifecycle decisions, links, retention, and synchronization state belong in the workbench, not in sealed observations.
 
-The existing `report.md` output remains a readable projection. Generated exports such as SARIF are also downstream projections, not part of the canonical semantic source of truth.
+## Namespaces
 
-Deep-scan SARIF results and CSV rows preserve their existing instance-level presentation and add only the canonical candidate id needed to group child reports. Standard-scan CSV presentation remains unchanged.
+Use the bug namespace everywhere:
 
-This bundle records immutable scan observations. It is not a workflow-state database. Consumers must store mutable annotations, lifecycle decisions, external links, retention policy, and synchronization state separately.
+- document types: `codex-bugs.scan-manifest`, `codex-bugs.findings`, and `codex-bugs.coverage`
+- producer name: `codex-bugs-plugin`
+- fingerprint algorithm: `codex-bugs/v1`
+- finding IDs: `bug_<24 lowercase hex characters>`
+- occurrence IDs: `occ_<24 lowercase hex characters>`
+- snapshot digests: `codex-bugs-snapshot/v1:sha256:<64 lowercase hex characters>`
 
-Retention is an explicit consumer decision. Producing a completed-scan bundle must not silently copy it into an archive.
+Do not emit Codex Security document types, fingerprint namespaces, vulnerability severity, threat models, attack paths, or hardening fields in a Codex Bugs bundle.
 
 ## Manifest Semantics
 
-A sealed manifest records the completed timestamp and hashes for the canonical documents and immutable evidence receipts included in that bundle. Readable reports and generated exports are projections and are not included in the canonical seal. Later adapters may read the sealed bundle to create projections, but must not mutate the sealed manifest or canonical documents. Store projections separately. Every sealed manifest includes exactly one artifact record for each canonical JSON document, and artifact paths must not repeat.
+The manifest records target identity, scope, scan mode, timestamps, producer, canonical references, behavior model, optional reliability guidance, and the final seal.
+
+For an app-backed running scan, author an unsealed draft and omit finalizer-owned `scan.sealedAt` and `scan.artifacts`. Finalization validates the three drafts, derives identities, hashes canonical documents and immutable evidence receipts, writes exactly one artifact record per canonical JSON file, and then generates projections. Artifact paths must be unique.
+
+`scan.behaviorModel` replaces a threat model and contains:
+
+- required `summary`
+- optional `entryPoints`
+- optional `workflows`
+- optional `invariants`
+- optional `errorSemantics`
+- optional `compatibilityRequirements`
+- optional `environmentAssumptions`
+- optional `openQuestions`
+
+Behavior-model statements require evidence from explicit scan context, executable tests, machine-enforced schemas, public specifications or compatibility policy, repository documentation, or clearly inferred code invariants. Preserve contradictions as open questions when they affect reportability.
+
+When reliability guidance exists, set `scan.reliability.portfolioPath` to exactly `reliability/reliability.md`. Omit `scan.reliability` when no confirmed bugs exist. Reliability guidance is derived prevention and resilience advice, not proof that a bug has been fixed.
 
 ## Target Snapshots
 
-Choose the target kind based on the reviewed content, not the scan invocation:
-`git_worktree` for a checked-out Git workspace, `directory_snapshot` for a non-Git directory, `git_diff` for a Git-backed change set, and `git_revision` for an exact immutable Git tree.
+Choose target kind from reviewed content:
 
-| Kind | Required snapshot fields |
-| --- | --- |
-| `git_revision` | `revision` |
-| `git_worktree` | `revision` when available and `snapshotDigest` |
-| `git_diff` | `snapshotDigest`; include `baseRevision` and `headRevision` when available |
-| `directory_snapshot` | `snapshotDigest` |
+```text
++----------------------+----------------------------------------------------+
+| Kind                 | Required snapshot fields                           |
++----------------------+----------------------------------------------------+
+| git_revision         | revision                                           |
+| git_worktree         | revision when available, plus snapshotDigest       |
+| git_diff             | snapshotDigest; baseRevision/headRevision if known |
+| directory_snapshot   | snapshotDigest                                     |
++----------------------+----------------------------------------------------+
+```
 
-`targetId` identifies the stable repository or workspace. Prefer a digest of a sanitized canonical absolute remote URL when one exists. Otherwise use a digest of a stable local workspace identity. Never persist remote URL credentials, query parameters, fragments, or tokens.
+`targetId` identifies the stable repository or workspace. Prefer a digest of a sanitized canonical remote URL; otherwise use a digest of stable local workspace identity. Never persist credentials, query parameters, fragments, or tokens.
 
-For dirty worktrees and diffs, calculate `snapshotDigest` from a deterministic representation of the reviewed content, including staged changes and reviewed untracked files where applicable. For directory snapshots, hash a sorted relative-path and file-hash inventory of the reviewed scope. Encode the result as `codex-security-snapshot/v1:sha256:<64 lowercase hex characters>`.
+For dirty worktrees and diffs, hash a deterministic representation of all reviewed content, including staged changes and reviewed untracked files. For directory snapshots, hash sorted repository-relative paths and file hashes.
 
-## Finding Identity
+## Bug Finding Contract
 
-Each authored finding includes:
+Each `findings.json` row is one independently triggerable, confirmed software bug. It requires:
 
-- stable `ruleId`: vulnerability class or generated rule family
-- stable `identity.anchor`: semantic root-control anchor
-- optional `identity.instance`: independently attackable sibling instance
+- derived `findingId` and `occurrenceId`
+- stable `ruleId`, `identity`, and `fingerprints`
+- `title` and `summary`
+- evidence-backed `priority` and `confidence`
+- bug `taxonomy`
+- expected-versus-actual `behavior`
+- exact `locations`
+- causal `rootCause`
+- decisive `reproduction`
+- minimal `remediation`
+- concrete `regressionTests`
+- `provenance`
 
-Use lowercase slugs for all three values. Keep them stable across nearby line movement and file renames. Finalization derives:
+Optional fields include `codeEvidence`, `preventiveControls`, `writeup`, and deep-scan `extensions`.
 
-- `fingerprints.primary` from target ID, rule ID, anchor, and instance
-- `findingId` from the fingerprint
-- `occurrenceId` from scan ID and fingerprint
+A canonical finding is allowed only when validation establishes intended behavior, a concrete supported trigger, the exact implementation fault, an observable incorrect result or system consequence, supported-use reachability, and decisive proof. Consequence analysis must separately confirm the causal path and affected scope. Unresolved contract, reachability, or consequence belongs in deferred coverage, not a low-confidence finding.
 
-Do not put line numbers in `identity.anchor`. When two sibling vulnerabilities share a rule and semantic anchor, give them distinct stable `identity.instance` values.
+## Identity And Rule IDs
 
-Fingerprint matching is a reconciliation signal, not proof that two findings are equivalent. Treat ambiguous matches as unresolved.
+`ruleId` identifies a stable failure family:
 
-When a finding has multiple affected locations, label the vulnerable control location `root_control` when one is known. Adapters keep the first `root_control` location first and otherwise fall back to the first affected location, while preserving every distinct entrypoint, wrapper, sink, concrete-implementation, and code-evidence occurrence as a matchable location.
-
-## Rule ID Policy
-
-`ruleId` identifies a stable vulnerability family, not a per-scan finding.
-Prefer:
-
-`<primary-category>.<stable-control-family>`
+`<primary-category>.<stable-failure-family>`
 
 Examples:
 
-- `path-traversal.archive-extraction`
-- `authorization-bypass.object-update`
-- `sql-injection.query-builder`
+- `boundary-condition.pagination-offset`
+- `state-consistency.transaction-commit-order`
+- `error-handling.cancellation-swallowed`
 
-Use CWE taxonomy separately. Do not include file names, line numbers, scan IDs, or display numbering in `ruleId`.
+Use lowercase slugs. Exclude file names, line numbers, scan IDs, and display numbers. `identity.anchor` identifies the semantic component or operation; optional `identity.instance` separates independently triggerable siblings.
+
+Finalization derives identity using:
+
+```text
+fingerprint = "codex-bugs/v1:sha256:" + sha256(
+  "codex-bugs/v1" NUL target_id NUL rule_id NUL anchor NUL instance
+)
+finding_id = "bug_" + sha256(fingerprint)[0:24]
+occurrence_id = "occ_" + sha256(scan_id NUL fingerprint)[0:24]
+```
+
+Fingerprint matching is a reconciliation signal, not proof that two bugs are equivalent. Preserve independently triggerable sibling failures as separate findings.
+
+## Priority
+
+`priority` is a complete object with:
+
+- `level`: `p0`, `p1`, `p2`, or `p3`
+- `impact`: `catastrophic`, `major`, `moderate`, or `minor`
+- `frequency`: `common`, `occasional`, `rare`, or `unknown`
+- `scope`: `widespread`, `bounded`, or `single_case`
+- `recoverability`: `irreversible`, `operator_action`, `user_action`, or `automatic`
+- non-empty `rationale`
+- non-empty `changeConditions`
+
+Priority expresses demonstrated software impact, not exploitability. Unknown frequency does not raise priority. `p0` requires direct evidence of catastrophic impact and widespread scope or irreversibility. Preflight `severity` is a separate control-plane capability field and remains unchanged.
+
+## Taxonomy And Behavior
+
+`taxonomy.category` is exactly one of:
+
+- `incorrect-result`
+- `state-consistency`
+- `data-loss-or-corruption`
+- `crash`
+- `hang-or-deadlock`
+- `concurrency`
+- `resource-leak`
+- `performance`
+- `error-handling`
+- `compatibility`
+- `configuration`
+- `serialization-or-parsing`
+- `boundary-condition`
+- `lifecycle`
+- `integration-contract`
+
+`taxonomy.tags` is always an array. Optional `taxonomy.cwe` is interoperability metadata only and never determines priority.
+
+`behavior` contains:
+
+- `trigger`: concrete input, state, ordering, environment, lifecycle point, or operation
+- `preconditions`: supported conditions required to reach the fault
+- `expected`: contract-backed required behavior
+- `actual`: validated divergent result, state, transition, timing, or resource behavior
+- `consequence`: observable effect and affected scope
+
+## Locations And Root Cause
+
+At least one location is required. Allowed roles are `trigger`, `contract`, `entrypoint`, `root_cause`, `faulty_operation`, `consequence`, `concrete_implementation`, and `evidence`. Put `root_cause` first when known and preserve every distinct location needed to prove contract, reachability, fault, and consequence.
+
+`rootCause.summary` explains the violated invariant and causal implementation behavior. `rootCause.evidenceRefs` selects ordered items from `codeEvidence`, following the trigger through meaningful transformations or state transitions to the faulty operation and consequence. Do not replace this explanation with a path and line restatement.
+
+## Reproduction And Regression Tests
+
+`reproduction.status` is exactly `reproduced`, `existing_test_failure`, or `static_proof`. The reproduction record also contains:
+
+- non-empty `method`
+- optional `command` and `exitCode`
+- non-empty `evidence`
+- `counterevidence`
+- `proofGaps`
+- scan-relative `artifactRefs`
+
+Do not claim execution when evidence is static. Unavailable dependencies, services, credentials, or build tooling are proof gaps, not counterevidence.
+
+`regressionTests` is a non-empty list of concrete conditions that fail before the fix and establish expected behavior after it. Include relevant boundary, failure, rollback, retry, cancellation, concurrency, compatibility, or resource-lifecycle cases. Tests belong in canonical semantics even when no test file was created during a report-only scan.
+
+## Bug Write-Ups
+
+Optional `writeup.reportPath` must match `findings/<slug>/<slug>.md`. Put supporting reproduction files under the same finding directory, normally `findings/<slug>/reproduction/`. The write-up expands canonical evidence for a human reader but cannot supply missing canonical behavior, reproduction, root cause, priority, remediation, or regression-test fields.
+
+Deep scans preserve recurrence and child-instance traceability through `extensions.candidateId`, `extensions.ledgerRowId`, and unique `extensions.reportId`. Worker recurrence is discovery evidence only; it never replaces centralized validation or consequence analysis.
 
 ## Coverage
 
-`coverage.json` prevents downstream consumers from confusing `not observed` with `not scanned`.
+`coverage.json` prevents consumers from confusing `not observed` with `not scanned`. It records:
 
-Record:
+- scan `mode` and independent `inventoryStrategy`
+- `includePaths` and `excludePaths`
+- reviewed behavioral `surfaces`
+- detailed artifact `receiptRefs`
+- `explicitExclusions`
+- `deferred` work
+- optional `openQuestions`
+- `completeness`: `complete`, `partial`, or `unknown`
 
-- scan mode and inventory strategy
-- included and excluded paths
-- reviewed surfaces
-- detailed receipt references
-- explicit exclusions
-- deferred work
-- completeness
+Modes are `repository`, `scoped_path`, `diff`, `commit`, `branch_diff`, `working_tree`, and `deep_repository`. Inventory strategies are `repository`, `scoped_path`, `diff`, `directory`, and `custom`. A whole-repository deep scan uses `mode: "deep_repository"` and `inventoryStrategy: "repository"`; repeated discovery is workflow metadata, not a new inventory strategy.
 
-`mode` records the requested scan workflow:
+Behavioral surfaces include request and command handling, parsers and serializers, state transitions and transactions, persistence and migrations, jobs/retries/cancellation, concurrency and ordering, resource lifecycle, compatibility boundaries, configuration/deployment, and performance-sensitive paths.
 
-| Mode | Meaning |
-| --- | --- |
-| `repository` | Repository-wide scan |
-| `scoped_path` | Scan limited to explicitly requested paths |
-| `diff` | Git-backed change-set scan when no more specific mode applies |
-| `commit` | Commit compared with its resolved baseline |
-| `branch_diff` | Branch or pull-request change set compared with its baseline |
-| `working_tree` | Staged or unstaged local changes |
-| `deep_repository` | Exhaustive repeated repository-wide scan |
+Map candidate and ledger closure to surface disposition in this order:
 
-`inventoryStrategy` records how the producer enumerated the reviewed content, independently of the requested scan workflow:
+```text
++-------------------------------------------------------------+-------------------+
+| Completed surface condition                                 | Disposition       |
++-------------------------------------------------------------+-------------------+
+| At least one validation- and consequence-confirmed bug      | reported          |
+| Otherwise, unresolved or deferred proof remains             | needs_follow_up   |
+| Otherwise, a candidate was rejected                         | rejected          |
+| Otherwise, applicable behavior was reviewed without a bug   | no_issue_found    |
+| Otherwise, the surface does not apply                       | not_applicable    |
++-------------------------------------------------------------+-------------------+
+```
 
-For a whole-repository Deep scan, keep `inventoryStrategy` as `repository`; repeated discovery is workflow metadata, not a different inventory strategy.
+Each explicit exclusion requires `pattern` and `reason`. Each deferred unit requires stable `id` and `reason`, with optional `paths` or `surfaceIds`. `complete` coverage forbids deferred entries and `needs_follow_up` surfaces. Missing validation or consequence closure prevents complete coverage.
 
-| Inventory strategy | Meaning |
-| --- | --- |
-| `repository` | Repository-wide tracked source-like file inventory |
-| `scoped_path` | Repository inventory constrained to requested paths |
-| `diff` | Files selected from the reviewed Git change set |
-| `directory` | Deterministic non-Git directory inventory |
-| `custom` | Producer-defined inventory described by detailed receipts |
+Receipt references must identify regular non-symlink files under `artifacts/`. Detailed ledgers remain scan-local; `coverage.json` is the structured summary for adapters and scan comparison.
 
-Use `complete` when the requested scope was fully reviewed, `partial` when in-scope work was deferred, and `unknown` when the producer cannot establish enough coverage to make that distinction.
+## Finalization
 
-Map detailed ledger closure into completed surface summaries in this order:
+The three canonical JSON files are the only semantic inputs to final report generation. Producers must not author or parse `report.md`. Finalization validates current schemas, canonical identity and safe paths, seals canonical JSON and immutable evidence, then deterministically projects `report.md` and exports.
 
-| Completed surface condition | Disposition |
-| --- | --- |
-| At least one `reportable` row | `reported` |
-| Otherwise, at least one `deferred` row | `needs_follow_up` |
-| Otherwise, at least one `suppressed` row | `rejected` |
-| Otherwise, an applicable surface was checked and no candidate survived | `no_issue_found` |
-| Otherwise, the surface is not applicable | `not_applicable` |
-
-Record each explicit exclusion with a `pattern` and `reason`. Record each deferred unit with a stable `id`, a `reason`, and optional `paths` or `surfaceIds`.
-
-Detailed ledgers remain under the numbered scan artifact directories.
-Receipt references must point to regular non-symlink files under `artifacts/`.
-`coverage.json` is the structured summary for adapters and comparison.
-
-## Canonical Report Semantics
-
-The three canonical JSON files are also the only semantic inputs to final report generation. Producers must not author `report.md`; finalization deterministically projects it after validating the canonical seal. The report remains an unsealed downstream projection and can be regenerated without changing canonical JSON or evidence artifacts.
-
-Record report-specific semantics without duplicating data already represented elsewhere:
-
-- `scan.scope`: optional narrative `summary`, reviewed artifact names, runtime/test status, validation mode, scan context, and limitations. Include/exclude paths remain the authoritative scope boundaries.
-- `scan.threatModel`: concise summary plus assets, trust boundaries, attacker capabilities, security objectives, and assumptions.
-- finding `validation`: validation method, direct evidence, counterevidence, and the conclusion used by the report.
-- finding `codeEvidence`: stable, exact source snippets with labels, locations, language, and explanations; `rootCause`, `validation`, and `attackPath` select the snippets they need through `evidenceRefs`.
-- finding `rootCause`: the violated invariant and the code that breaks it. Do not substitute a path/line restatement for the explanation.
-- finding `attackPath.dataflow`: source, transformations, sink, outcome, and a concise source-to-sink narrative.
-- finding `attackPath.reachability`: attacker, entry point, preconditions, outcome, and a concise reachability narrative.
-- finding `severity`: the assigned level plus rationale and the concrete evidence that would raise or lower it.
-- finding remediation: the existing minimal fix string plus optional tests and preventive controls.
-- coverage surfaces: optional `riskArea` and `notes` used by the Reviewed Surfaces table.
-- coverage `openQuestions`: concrete unresolved questions and optional copyable follow-up prompts.
-
-These fields are optional for compatibility with existing v1 canonical artifacts. When omitted, finalization emits explicit, deterministic fallback text derived only from the remaining canonical JSON. It never reads an existing report to recover missing semantics.
-
-## Schemas
+Current schemas:
 
 - `schemas/scan-manifest.schema.json`
 - `schemas/findings.schema.json`
 - `schemas/coverage.schema.json`
 
-V1 consumers ignore unknown properties for forward compatibility. Producers must still validate documented fields and should not emit undocumented properties casually.
-
-Representative valid contract examples live under `examples/completed-scan/`.
+Representative valid documents live under `examples/completed-scan/`.

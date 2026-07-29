@@ -1,116 +1,123 @@
-# Scan Artifact Paths
+# Bug Scan Artifact Paths
 
-Use these shared path conventions for Codex Security scan workflows unless the user explicitly provides different input or output paths.
+Use these shared path conventions for Codex Bugs scan workflows unless the user explicitly provides different input or output paths.
 
 ## Base Paths
 
-- `plugin_dir=<codex-security plugin root>`
+- `plugin_dir=<codex-bugs plugin root>`
 - `repo_name=<basename of repo_root>`
 - `target_id=<stable scan target identity from references/scan-contract.md>`
 - `system_temp_dir=<platform temporary directory>`
-- `security_scans_dir=<system_temp_dir>/codex-security-scans/<repo_name>`
+- `bug_scans_dir=<system_temp_dir>/codex-bugs-scans/<repo_name>`
 - `scan_id=<commit>_<scan timestamp>`
-- `scan_dir=<security_scans_dir>/<scan_id>`
-- `target_paths_file=$CODEX_SECURITY_TARGET_PATHS_FILE` for SDK scoped-path scans; this read-only scope input lives in the isolated Codex home outside the model-writable scan directory. Pass it directly to `make-repo-rank-input --scopes-file` and `bind-repo-scopes --scopes-file` before finalization, and do not print, evaluate, modify, or treat its contents as shell syntax.
+- `scan_dir=<bug_scans_dir>/<scan_id>`
+- `target_paths_file=$CODEX_BUGS_TARGET_PATHS_FILE` for SDK scoped-path scans; treat this as read-only scope input and never print, evaluate, modify, or treat its contents as shell syntax
 - `artifacts_dir=<scan_dir>/artifacts`
 - `context_dir=<artifacts_dir>/01_context`
 - `discovery_dir=<artifacts_dir>/02_discovery`
 - `coverage_dir=<artifacts_dir>/03_coverage`
 - `reconciliation_dir=<artifacts_dir>/04_reconciliation`
 - `findings_dir=<artifacts_dir>/05_findings`
+- `validation_dir=<artifacts_dir>/validation`
 
-The MCP app resolves the platform temporary directory automatically. For a manual workflow, use the active process temporary directory (for example, `%TEMP%` on Windows or `$TMPDIR` when configured on Unix-like hosts) instead of hardcoding `/tmp`.
+Resolve the platform temporary directory from the active process environment rather than hardcoding `/tmp`. Resolve the configured Python interpreter when one is supplied; otherwise use the platform default.
 
-Resolve `<python_command>` to the configured Python interpreter (`$PYTHON` when one is provided), otherwise use `python` on Windows and `python3` on Unix-like hosts.
+## Behavior Model Paths
 
-## Threat Model (Phase 1) Paths
+- Repository-scoped behavior model: `<bug_scans_dir>/behavior_model.md`
+- Per-scan behavior model: `<context_dir>/behavior_model.md`
+- Later phases treat `<context_dir>/behavior_model.md` as the source of truth.
+- When a repository-scoped behavior model already exists, copy it unchanged to the per-scan path for auditability.
 
-- Resolved SECURITY.md guidance: `<context_dir>/security_guidance.md`
-- Repository-scoped threat model: `<security_scans_dir>/threat_model.md`
-- Per-scan threat model copy: `<context_dir>/threat_model.md`
-- Later scan phases should treat `<context_dir>/threat_model.md` as the source of truth.
-- When a repository-scoped threat model already exists, copy it to `<context_dir>/threat_model.md` without alteration for auditability.
-
-End each repository-scoped threat model with these two lines:
+End each repository-scoped behavior model with:
 
 - `Repository: <target_id>`
 - `Version: <revision for an immutable Git tree; snapshot digest otherwise>`
 
-## Finding Discovery (Phase 2) Paths
+## Discovery And Compact Ledger Paths
 
 ### Standard Repository Or Scoped-Path Scan
 
 - Deterministic in-scope file list: `<discovery_dir>/in_scope_files.txt`
 - Compact combined candidate ledger: `<discovery_dir>/candidate_ledger.jsonl`
-  - The combiner reads one or more temporary raw candidate sources, validates them against the in-scope file list, merges rows with the same CWE ids, locations, and optional instance, preserves their text, and assigns deterministic `candidate_id` values. This is the sole durable standard candidate artifact.
-  - After normalization, compact validation adds exactly one `validation` object to every row with `disposition` (`reportable`, `suppressed`, `not_applicable`, or `deferred`), `method`, `confidence` (`high`, `medium`, or `low`), `confidence_rationale`, concise `rubric` and `evidence`, `counterevidence_or_proof_gap`, `remaining_uncertainty`, and optional `artifact_paths`. Add `source`, `control`, `sink`, or `preconditions` only when they clarify or differ from the discovery fields.
-  - Compact attack-path analysis adds exactly one `attack_path` object to each validation row marked `reportable` or `deferred`, with `decision` (`reportable`, `ignore`, or `deferred`), `dataflow`, `reachability`, `counterevidence`, `impact` and `likelihood` (`high`, `medium`, `low`, `ignore`, or `unknown`), `severity` (`critical`, `high`, `medium`, `low`, `ignore`, or `unknown`), `severity_rationale`, `change_conditions`, and `proof_gap` when deferred. A `reportable` decision requires severity `critical`, `high`, `medium`, or `low`; `ignore` requires severity `ignore`; `deferred` uses a provisional reportable severity or `unknown`.
-  - Preserve all discovery fields and row order during enrichment, rewrite atomically, and do not pass the enriched ledger back to `normalize_candidates.py`.
-- Optional compact validation evidence: `<discovery_dir>/validation_artifacts/<candidate_id>/`
-  - Create this directory only for actual PoCs, crafted inputs, or logs and reference those paths from the row's `validation` object. Do not create placeholder per-candidate directories or narrative reports.
+  - The normalizer validates raw candidate rows against the in-scope inventory, deduplicates deterministic identity, preserves discovery text, and assigns stable `candidate_id` values. It does not decide whether a candidate is a bug.
+  - Discovery fields are immutable after normalization. Preserve them and original row order during every enrichment.
+  - Compact validation adds exactly one `validation` object to every row. It records `disposition` (`confirmed`, `rejected`, `not_applicable`, or `deferred`), `method`, `confidence` (`high`, `medium`, or `low`), `confidence_rationale`, evidence, counterevidence, exact `proof_gap` when deferred, remaining uncertainty, and optional scan-relative `artifact_paths`.
+  - Compact consequence analysis processes only validation rows marked `confirmed` or `deferred`. It adds exactly one `consequence_analysis` object with `decision` (`confirmed`, `rejected`, or `deferred`), `triggerability`, `execution_path`, `consequence`, `affected_scope`, `counterevidence`, and `proof_gap`.
+  - A consequence-confirmed row also contains `priority` with exactly `level` (`p0`, `p1`, `p2`, or `p3`), `impact` (`catastrophic`, `major`, `moderate`, or `minor`), `frequency` (`common`, `occasional`, `rare`, or `unknown`), `scope` (`widespread`, `bounded`, or `single_case`), `recoverability` (`irreversible`, `operator_action`, `user_action`, or `automatic`), `rationale`, and `changeConditions`.
+  - A consequence-rejected row has no priority. A deferred row may contain a provisional priority only when every priority dimension is evidence-backed; otherwise omit it and record the exact proof gap.
+  - Rewrite the enriched ledger atomically. Never pass it back through candidate normalization.
+- Validation and reproduction artifacts: `<validation_dir>/<candidate_id>/`
+  - Store focused tests created in a disposable copy or worktree, real-interface inputs and outputs, checker or profiler output, logs, and other direct validation evidence here.
+  - Reference files from `validation.artifact_paths` using scan-relative paths.
+  - Never write generated tests or build outputs into the target checkout.
+  - Create directories only when real evidence exists; do not create placeholders or compact-mode narrative reports.
 
-The legacy ranking, raw/deduped candidate, per-finding receipt, and phase-report paths below are for diff/deep or resumed legacy workflows. A compact standard scan uses the enriched ledger instead.
+Compact standard scans use the enriched ledger as phase closure. They do not create ranking queues, per-candidate narratives, duplicate reports, or phase receipts.
 
-### Coverage Planning
+### Coverage Planning And Deep Review
 
-- Advisory seed research: `<context_dir>/seed_research.md`
-- Scoped ranking input: `<discovery_dir>/rank_input.jsonl` if applicable
-- Scoped ranking shards: `<discovery_dir>/rank_shards/rank-shard-NNNN.input.jsonl` and matching worker-local `.output.jsonl` files if ranking applies
-- Scoped ranking worker assignments: `<discovery_dir>/rank_worker_assignments.json` if ranking applies
-- Scoped ranking output: `<discovery_dir>/rank_output.jsonl` if applicable
-- Scoped deep-review input: `<discovery_dir>/deep_review_input.jsonl` if applicable
-- Finding discovery report: `<discovery_dir>/finding_discovery_report.md`
-
-### Deep Review
-
-- Scoped work ledger: `<discovery_dir>/work_ledger.jsonl` if applicable
-- Scoped raw candidates: `<discovery_dir>/raw_candidates.jsonl` if applicable
+- Advisory behavior research: `<context_dir>/behavior_research.md`
+- Scoped ranking input and output, when applicable: `<discovery_dir>/rank_input.jsonl` and `<discovery_dir>/rank_output.jsonl`
+- Ranking shards and worker assignments, when applicable: `<discovery_dir>/rank_shards/` and `<discovery_dir>/rank_worker_assignments.json`
+- Scoped deep-review input: `<discovery_dir>/deep_review_input.jsonl`
+- Scoped work ledger: `<discovery_dir>/work_ledger.jsonl`
+- Scoped raw candidates: `<discovery_dir>/raw_candidates.jsonl`
+- Bug discovery report: `<discovery_dir>/bug_discovery_report.md`
 
 ### Candidate Reconciliation
 
-- Candidate findings directory: `<findings_dir>/`
-- Per-finding directory: `<findings_dir>/<candidate_id>/`
-- Per-finding candidate ledger: `<findings_dir>/<candidate_id>/candidate_ledger.jsonl`
-- Scoped dedupe report: `<reconciliation_dir>/dedupe_report.md` if applicable
-- Scoped deduped candidates: `<reconciliation_dir>/deduped_candidates.jsonl` if applicable
+- Candidate directories: `<findings_dir>/<candidate_id>/`
+- Per-candidate ledger: `<findings_dir>/<candidate_id>/candidate_ledger.jsonl`
+- Dedupe report: `<reconciliation_dir>/dedupe_report.md`
+- Deduped candidates: `<reconciliation_dir>/deduped_candidates.jsonl`
 
-### Coverage
+These paths support diff, deep, and resumed workflows. Keep candidate, ledger-row, report, instance, and exact location identities through validation, consequence analysis, final findings, and coverage.
 
-- Repository-wide coverage ledger: `<coverage_dir>/repository_coverage_ledger.md`
-  - This is a coverage artifact, not a findings list: it should include checked surfaces with not_applicable, suppressed, deferred, or reportable dispositions.
-- Reviewed surfaces summary: `<coverage_dir>/reviewed_surfaces.md` if applicable
+## Coverage Paths
 
-## Validation (Phase 3) Paths
+- Repository coverage ledger: `<coverage_dir>/repository_coverage_ledger.md`
+- Reviewed behavioral surfaces: `<coverage_dir>/reviewed_surfaces.md`
 
-Compact standard scans use the nested `validation` record and optional compact evidence path above. Other scan modes use these paths:
+Coverage artifacts include checked surfaces with `reported`, `no_issue_found`, `rejected`, `not_applicable`, or `needs_follow_up` outcomes. They are not findings lists. Preserve seeded and root-cause rows even when rejected, not applicable, or deferred.
 
-- Scan-level validation summary: `<findings_dir>/validation_summary.md` if applicable
-- Per-finding validation report: `<findings_dir>/<candidate_id>/validation_report.md`
-- Per-finding validation artifacts: `<findings_dir>/<candidate_id>/validation_artifacts/`
+## Validation And Reproduction Paths
 
-## Attack-Path Analysis (Phase 4) Paths
+Compact scans use nested validation records and `<validation_dir>/<candidate_id>/` evidence. Other modes may also use:
 
-Compact standard scans use the nested `attack_path` record above. Other scan modes use these paths:
+- scan-level validation summary: `<findings_dir>/validation_summary.md`
+- per-candidate reproduction report: `<findings_dir>/<candidate_id>/reproduction_report.md`
+- per-candidate validation and reproduction artifacts: `<validation_dir>/<candidate_id>/`
 
-- Scan-level attack-path analysis report: `<findings_dir>/attack_path_analysis_report.md` if applicable
-- Per-finding attack-path analysis report: `<findings_dir>/<candidate_id>/attack_path_analysis_report.md`
+## Consequence Analysis Paths
+
+Compact scans use nested `consequence_analysis` records. Other modes use:
+
+- scan-level consequence report: `<findings_dir>/consequence_analysis_report.md`
+- per-candidate consequence report: `<findings_dir>/<candidate_id>/consequence_analysis_report.md`
 
 ## Final Report Paths
 
-- Final scan report: `<scan_dir>/report.md`
-- Detailed vulnerability write-up: `<scan_dir>/findings/<slug>/<slug>.md`
-- Per-finding PoC and supporting files: `<scan_dir>/findings/<slug>/poc/...`
-- Structural hardening portfolio: `<scan_dir>/hardening/hardening.md`
-- Hardening analysis, proposals, and diagrams: `<scan_dir>/hardening/...`
-- Final report validation notes, when validation fails: `<scan_dir>/report_validation.md`
+- Canonical manifest: `<scan_dir>/scan-manifest.json`
+- Canonical findings: `<scan_dir>/findings.json`
+- Canonical coverage: `<scan_dir>/coverage.json`
+- Generated final report: `<scan_dir>/report.md`
+- Detailed bug write-up: `<scan_dir>/findings/<slug>/<slug>.md`
+- Per-bug reproduction and supporting files: `<scan_dir>/findings/<slug>/reproduction/...`
+- Reliability portfolio: `<scan_dir>/reliability/reliability.md`
+- Reliability analysis, proposals, and diagrams: `<scan_dir>/reliability/...`
+- Report validation notes after projection failure: `<scan_dir>/report_validation.md`
 
-## Fix Finding Paths
+## Fix Paths
 
-- Fix report, when using an existing scan artifact directory: `<artifacts_dir>/fix_report.md`
+- Fix report for an existing scan bundle: `<artifacts_dir>/fix_report.md`
+- Fix regression artifacts: `<validation_dir>/<candidate_id>/fix/`
 
-## Placement Rules
+## Placement And Ownership Rules
 
-- Put scan phase outputs and supporting evidence under the numbered artifact subdirectories above.
-- Keep fix-finding outputs outside the numbered scan phases because fix-finding can run standalone or against an existing scan.
-- Do not author the final `report.md` directly. Put complete scan-level report semantics in the canonical JSON files. Detailed per-finding prose in `findings/<slug>/<slug>.md` and derived design guidance under `hardening/` are optional for a standard scan. Finalization deterministically writes the unsealed `report.md` projection and links any recorded write-ups and hardening portfolio. Do not add these derived documents to the sealed artifact list.
-- Keep the full scan bundle together under `scan_dir`.
+- Put phase outputs and supporting evidence under `artifacts/`; keep the final canonical JSON, generated report, optional bug write-ups, and optional reliability portfolio at the final paths above.
+- Keep the complete bundle under `scan_dir`.
+- The model owns complete canonical semantics in `scan-manifest.json`, `findings.json`, and `coverage.json`.
+- Do not author `report.md` directly and never use it as semantic input. Finalization validates and seals canonical JSON and evidence, then deterministically generates and validates `report.md`.
+- Optional bug write-ups and reliability documents are derived, unsealed readable outputs linked by canonical paths. Do not add them to the sealed artifact list.
+- Keep validation evidence scan-relative and inside the scan bundle. Reject absolute paths, traversal, backslashes, and links escaping the bundle.
