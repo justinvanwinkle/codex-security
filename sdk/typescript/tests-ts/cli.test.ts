@@ -1612,8 +1612,8 @@ describe("CLI", () => {
       [["export", "scan-a", "scan-b"], "Unexpected positional"],
       [["validate"], "bugs..."],
       [["validate", ""], "A bug must not be empty"],
-      [["patch"], "issues..."],
-      [["patch", ""], "An issue must not be empty"],
+      [["patch"], "bugs..."],
+      [["patch", ""], "A bug must not be empty"],
       [
         ["export", "scan", "--output", "--source-root", "repo"],
         "Missing value",
